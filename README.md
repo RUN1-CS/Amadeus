@@ -183,6 +183,10 @@ For image requests it extracts and improves the positive prompt, separates negat
 prompt terms, and sends the result to ComfyUI. The user only needs to describe what
 they want naturally.
 
+## Kubernetes
+
+This project also provides [Kubernetes configuration files](./kubernetes/). Please note that these configurations have not yet been tested and should be considered experimental.
+
 ## Contributing
 
 Contributions are welcome. For small changes, open a pull request with a clear description of the update. For larger changes, consider discussing the design and architecture before implementation.
