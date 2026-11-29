@@ -1,0 +1,819 @@
+apiVersion: v1
+data:
+  install.ts: |
+    // SPDX-License-Identifier: GPL-3.0-or-later
+    // Copyright (C) 2026 RUN1-CS
+
+    import { spawn } from "node:child_process";
+    import { mkdir, readFile, writeFile } from "node:fs/promises";
+    import { join, resolve } from "node:path";
+    import { fileURLToPath } from "node:url";
+
+    import { logger } from "../../logger.js";
+    import {
+      getMcpInstallRoot,
+      getMcpServerDirectory,
+      getToolConfiguration,
+      type McpServerConfig,
+    } from "./tool-config.js";
+
+    const npmRegistry = "https://registry.npmjs.org/";
+
+    function isMissingFile(error: unknown) {
+      return (
+        error !== null &&
+        typeof error === "object" &&
+        "code" in error &&
+        error.code === "ENOENT"
+      );
+    }
+
+    function run(command: string, args: string[], cwd: string): Promise<void> {
+      return new Promise((resolve, reject) => {
+        const child = spawn(command, args, { cwd, stdio: "inherit" });
+        child.once("error", reject);
+        child.once("close", (code, signal) => {
+          if (code === 0) {
+            resolve();
+          } else {
+            reject(
+              new Error(
+                `${command} failed${signal ? ` with signal ${signal}` : ` with exit code ${code}`}.`,
+              ),
+            );
+          }
+        });
+      });
+    }
+
+    function runCapture(
+      command: string,
+      args: string[],
+      cwd: string,
+    ): Promise<{ code: number | null; stdout: string; stderr: string }> {
+      return new Promise((resolve, reject) => {
+        const child = spawn(command, args, {
+          cwd,
+          stdio: ["ignore", "pipe", "pipe"],
+        });
+        let stdout = "";
+        let stderr = "";
+        child.stdout?.setEncoding("utf8").on("data", (chunk: string) => {
+          stdout += chunk;
+        });
+        child.stderr?.setEncoding("utf8").on("data", (chunk: string) => {
+          stderr += chunk;
+        });
+        child.once("error", reject);
+        child.once("close", (code) => resolve({ code, stdout, stderr }));
+      });
+    }
+
+    async function verifyPackageIntegrity(
+      directory: string,
+      config: McpServerConfig,
+    ) {
+      const lockPath = join(directory, "package-lock.json");
+      const lock = JSON.parse(await readFile(lockPath, "utf8")) as {
+        packages?: Record<string, { version?: string; integrity?: string }>;
+      };
+      const installed = lock.packages?.[`node_modules/${config.package.name}`];
+      if (
+        installed?.version !== config.package.version ||
+        installed.integrity !== config.package.integrity
+      ) {
+        throw new Error(
+          `Installed package integrity mismatch for ${config.package.name}@${config.package.version}.`,
+        );
+      }
+    }
+
+    async function isPackageInstalled(directory: string, config: McpServerConfig) {
+      try {
+        const lock = JSON.parse(
+          await readFile(join(directory, "package-lock.json"), "utf8"),
+        ) as {
+          packages?: Record<string, { version?: string; integrity?: string }>;
+        };
+        const manifest = JSON.parse(
+          await readFile(
+            join(directory, "node_modules", config.package.name, "package.json"),
+            "utf8",
+          ),
+        ) as { version?: string };
+        const installed = lock.packages?.[`node_modules/${config.package.name}`];
+        return (
+          manifest.version === config.package.version &&
+          installed?.version === config.package.version &&
+          installed.integrity === config.package.integrity
+        );
+      } catch (error) {
+        if (isMissingFile(error)) return false;
+        throw error;
+      }
+    }
+
+    async function installPackage(serverName: string, config: McpServerConfig) {
+      await mkdir(getMcpInstallRoot(), { recursive: true, mode: 0o700 });
+      const directory = getMcpServerDirectory(serverName);
+      await mkdir(directory, { recursive: true, mode: 0o700 });
+      if (await isPackageInstalled(directory, config)) {
+        await auditPackage(serverName, directory);
+        return directory;
+      }
+      await run(
+        "npm",
+        [
+          "install",
+          "--prefix",
+          directory,
+          "--package-lock-only",
+          "--ignore-scripts",
+          "--no-audit",
+          "--no-fund",
+          `--registry=${npmRegistry}`,
+          `${config.package.name}@${config.package.version}`,
+        ],
+        getMcpInstallRoot(),
+      );
+      await run(
+        "npm",
+        [
+          "ci",
+          "--prefix",
+          directory,
+          "--ignore-scripts",
+          "--no-audit",
+          "--no-fund",
+          `--registry=${npmRegistry}`,
+        ],
+        getMcpInstallRoot(),
+      );
+      await verifyPackageIntegrity(directory, config);
+      await auditPackage(serverName, directory);
+      return directory;
+    }
+
+    async function auditPackage(serverName: string, directory: string) {
+      const result = await runCapture(
+        "npm",
+        ["audit", "--prefix", directory, "--json", `--registry=${npmRegistry}`],
+        getMcpInstallRoot(),
+      );
+
+      let audit: {
+        metadata?: {
+          vulnerabilities?: {
+            info?: number;
+            low?: number;
+            moderate?: number;
+            high?: number;
+            critical?: number;
+            total?: number;
+          };
+        };
+      };
+      try {
+        audit = JSON.parse(result.stdout) as typeof audit;
+      } catch {
+        logger.warn(
+          {
+            event: "ai.tool_package_audit_unavailable",
+            serverName,
+            exitCode: result.code,
+          },
+          "Could not read npm audit results for the configured MCP package",
+        );
+        return;
+      }
+
+      const vulnerabilities = audit.metadata?.vulnerabilities;
+      if (vulnerabilities && (vulnerabilities.total ?? 0) > 0) {
+        logger.warn(
+          { event: "ai.tool_package_vulnerabilities", serverName, vulnerabilities },
+          "Vulnerabilities found in the configured MCP package dependencies",
+        );
+      } else if (result.code !== 0 || !vulnerabilities) {
+        logger.warn(
+          {
+            event: "ai.tool_package_audit_unavailable",
+            serverName,
+            exitCode: result.code,
+          },
+          "npm audit did not return vulnerability results for the configured MCP package",
+        );
+      }
+    }
+
+    async function installBrowserEngines(
+      serverName: string,
+      config: McpServerConfig,
+      directory: string,
+    ) {
+      if (config.browser_engines.length === 0) return;
+
+      const markerPath = join(directory, ".amadeus-install.json");
+      const markerContents = JSON.stringify({
+        name: config.package.name,
+        version: config.package.version,
+        integrity: config.package.integrity,
+        browser_engines: config.browser_engines,
+      });
+      try {
+        if ((await readFile(markerPath, "utf8")) === markerContents) return;
+      } catch (error) {
+        if (
+          error === null ||
+          typeof error !== "object" ||
+          !("code" in error) ||
+          error.code !== "ENOENT"
+        ) {
+          throw error;
+        }
+      }
+
+      const playwrightCli = join(directory, "node_modules/playwright/cli.js");
+      await run(
+        process.execPath,
+        [playwrightCli, "install", "--with-deps", ...config.browser_engines],
+        directory,
+      );
+      await writeFile(markerPath, markerContents, { mode: 0o600 });
+      logger.info({ event: "ai.tool_browsers_installed", serverName });
+    }
+
+    export async function installConfiguredTools() {
+      const configuration = await getToolConfiguration();
+      for (const [serverName, server] of Object.entries(
+        configuration.mcp_servers,
+      )) {
+        if (!server.enabled) continue;
+
+        logger.info(
+          {
+            event: "ai.tool_package_install",
+            serverName,
+            manager: server.package.manager,
+            package: server.package.name,
+            version: server.package.version,
+          },
+          "Installing configured MCP package",
+        );
+        const directory = await installPackage(serverName, server);
+        await installBrowserEngines(serverName, server, directory);
+      }
+    }
+
+    if (
+      process.argv[1] &&
+      resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+    ) {
+      installConfiguredTools().catch((error: unknown) => {
+        logger.fatal(
+          {
+            event: "ai.tool_install_failed",
+            errorType: error instanceof Error ? error.name : "Unknown",
+          },
+          error instanceof Error
+            ? error.message
+            : "MCP package installation failed",
+        );
+        process.exitCode = 1;
+      });
+    }
+  tool-config.ts: |
+    // SPDX-License-Identifier: GPL-3.0-or-later
+    // Copyright (C) 2026 RUN1-CS
+
+    import { readFile } from "node:fs/promises";
+    import { join, resolve } from "node:path";
+
+    import { parse } from "yaml";
+    import { logger } from "../../logger.js";
+
+    export interface McpServerConfig {
+      enabled: boolean;
+      package: {
+        manager: "npm";
+        name: string;
+        version: string;
+        integrity: string;
+      };
+      command: string;
+      args: string[];
+      browser_engines: ("chromium" | "firefox" | "webkit")[];
+      allowed_tools: string[] | null;
+      normalize_url_arguments: Record<string, string>;
+      evidence_tools: string[];
+    }
+
+    export interface ToolConfiguration {
+      mcp_servers: Record<string, McpServerConfig>;
+    }
+
+    let configurationPromise: Promise<ToolConfiguration> | undefined;
+
+    function isRecord(value: unknown): value is Record<string, unknown> {
+      return value !== null && typeof value === "object" && !Array.isArray(value);
+    }
+
+    function isStringRecord(value: unknown): value is Record<string, string> {
+      return (
+        isRecord(value) &&
+        Object.values(value).every((item) => typeof item === "string")
+      );
+    }
+
+    function isSha512Integrity(value: unknown): value is string {
+      if (typeof value !== "string" || !value.startsWith("sha512-")) return false;
+      const digest = value.slice("sha512-".length);
+      return (
+        /^[A-Za-z0-9+/]+={0,2}$/.test(digest) &&
+        Buffer.from(digest, "base64").length === 64 &&
+        Buffer.from(digest, "base64").toString("base64") === digest
+      );
+    }
+
+    function isStringArray(value: unknown): value is string[] {
+      return (
+        Array.isArray(value) && value.every((item) => typeof item === "string")
+      );
+    }
+
+    function isBrowserEngineArray(
+      value: unknown,
+    ): value is ("chromium" | "firefox" | "webkit")[] {
+      return (
+        isStringArray(value) &&
+        value.every((engine) =>
+          ["chromium", "firefox", "webkit"].includes(engine),
+        )
+      );
+    }
+
+    function isMissingFile(error: unknown): boolean {
+      return isRecord(error) && "code" in error && error.code === "ENOENT";
+    }
+
+    export function getMcpInstallRoot() {
+      return resolve(process.env.MCP_TOOLS_DIRECTORY ?? ".mcp-tools");
+    }
+
+    export function getMcpServerDirectory(serverName: string) {
+      if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/.test(serverName)) {
+        throw new Error(`Invalid MCP server name: ${serverName}`);
+      }
+      return join(getMcpInstallRoot(), serverName);
+    }
+
+    async function readConfigurationText(): Promise<string> {
+      const configuredPath = resolve(
+        process.env.TOOLS_CONFIG_PATH ?? "ai/tools/tools.yml",
+      );
+
+      try {
+        const contents = await readFile(configuredPath, "utf8");
+        if (contents.trim()) return contents;
+        logger.warn(
+          { event: "ai.tools_config_empty", configPath: configuredPath },
+          "Tool configuration is empty; loading the example configuration",
+        );
+      } catch (error) {
+        if (!isMissingFile(error)) throw error;
+        logger.warn(
+          { event: "ai.tools_config_missing", configPath: configuredPath },
+          "Tool configuration is missing; loading the example configuration",
+        );
+      }
+
+      return readFile(
+        resolve(process.cwd(), "ai/tools/tools.example.yml"),
+        "utf8",
+      );
+    }
+
+    function parseMcpServerConfig(name: string, value: unknown): McpServerConfig {
+      if (!isRecord(value)) {
+        throw new Error(`Invalid MCP server configuration: ${name}`);
+      }
+      const {
+        enabled,
+        package: packageConfig,
+        command,
+        args,
+        browser_engines,
+        allowed_tools,
+        normalize_url_arguments,
+        evidence_tools,
+      } = value;
+
+      if (
+        typeof enabled !== "boolean" ||
+        !isRecord(packageConfig) ||
+        packageConfig.manager !== "npm" ||
+        typeof packageConfig.name !== "string" ||
+        !/^(@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/.test(
+          packageConfig.name,
+        ) ||
+        packageConfig.name.length > 214 ||
+        typeof packageConfig.version !== "string" ||
+        !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(
+          packageConfig.version,
+        ) ||
+        !isSha512Integrity(packageConfig.integrity) ||
+        typeof command !== "string" ||
+        !command.trim() ||
+        !isStringArray(args) ||
+        (browser_engines !== undefined && !isBrowserEngineArray(browser_engines))
+      ) {
+        throw new Error(`Invalid MCP server configuration: ${name}`);
+      }
+
+      if (
+        allowed_tools !== undefined &&
+        allowed_tools !== null &&
+        !isStringArray(allowed_tools)
+      ) {
+        throw new Error(`Invalid MCP server configuration: ${name}`);
+      }
+      if (
+        normalize_url_arguments !== undefined &&
+        !isStringRecord(normalize_url_arguments)
+      ) {
+        throw new Error(`Invalid MCP server configuration: ${name}`);
+      }
+      if (evidence_tools !== undefined && !isStringArray(evidence_tools)) {
+        throw new Error(`Invalid MCP server configuration: ${name}`);
+      }
+
+      return {
+        enabled,
+        package: {
+          manager: "npm",
+          name: packageConfig.name,
+          version: packageConfig.version,
+          integrity: packageConfig.integrity,
+        },
+        command,
+        args,
+        browser_engines: browser_engines ?? [],
+        allowed_tools: allowed_tools ?? null,
+        normalize_url_arguments: normalize_url_arguments ?? {},
+        evidence_tools: evidence_tools ?? [],
+      };
+    }
+
+    export function validateToolConfiguration(value: unknown): ToolConfiguration {
+      if (!isRecord(value) || !isRecord(value.mcp_servers)) {
+        throw new Error(
+          "Tool configuration must contain an 'mcp_servers' mapping.",
+        );
+      }
+
+      const mcpServers: Record<string, McpServerConfig> = {};
+      for (const [name, server] of Object.entries(value.mcp_servers)) {
+        if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/.test(name)) {
+          throw new Error(`Invalid MCP server configuration: ${name || "(empty)"}`);
+        }
+        mcpServers[name] = parseMcpServerConfig(name, server);
+      }
+      return { mcp_servers: mcpServers };
+    }
+
+    export function getToolConfiguration(): Promise<ToolConfiguration> {
+      if (!configurationPromise) {
+        configurationPromise = readConfigurationText()
+          .then((contents) => validateToolConfiguration(parse(contents)))
+          .catch((error: unknown) => {
+            configurationPromise = undefined;
+            throw error;
+          });
+      }
+      return configurationPromise;
+    }
+  tool-loop.ts: |
+    // SPDX-License-Identifier: GPL-3.0-or-later
+    // Copyright (C) 2026 RUN1-CS
+
+    // Runs chat rounds against Ollama and executes configured tool calls.
+    import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+    import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+    import type { ChatResponse, Message, Tool, ToolCall } from "ollama";
+
+    import {
+      keepAlive,
+      maxToolErrorChars,
+      maxToolResultChars,
+      maxToolRounds,
+      minEvidenceChars,
+    } from "../../config.js";
+    import { logger } from "../../logger.js";
+    import type { McpTool, ToolContent, ToolExecution } from "../../types.js";
+    import { ollama } from "../client.js";
+    import {
+      getMcpServerDirectory,
+      getToolConfiguration,
+      type McpServerConfig,
+    } from "./tool-config.js";
+    import type { BuiltChatRequest } from "../request.js";
+
+    type ChunkHandler = (chunk: { content?: string; thinking?: string }) => void;
+
+    interface ToolRoute {
+      serverName: string;
+      toolName: string;
+      config: McpServerConfig;
+    }
+
+    const clients = new Map<string, Promise<Client>>();
+    const toolRoutes = new Map<string, ToolRoute>();
+
+    function getClient(serverName: string, config: McpServerConfig) {
+      let clientPromise = clients.get(serverName);
+      if (!clientPromise) {
+        const packageDirectory = getMcpServerDirectory(serverName);
+        const client = new Client({ name: "amadeus-chat", version: "1.0.0" });
+        clientPromise = client
+          .connect(
+            new StdioClientTransport({
+              command: config.command,
+              args: config.args.map((arg) =>
+                arg.replaceAll("{package_dir}", packageDirectory),
+              ),
+              cwd: packageDirectory,
+              stderr: "inherit",
+            }),
+          )
+          .then(() => client);
+        clients.set(serverName, clientPromise);
+        void clientPromise.catch(() => clients.delete(serverName));
+      }
+      return clientPromise;
+    }
+
+    function getMcpTools(
+      tools: McpTool[],
+      serverName: string,
+      config: McpServerConfig,
+    ): Tool[] {
+      const selectedTools =
+        config.allowed_tools === null
+          ? tools
+          : tools.filter((tool) => config.allowed_tools?.includes(tool.name));
+
+      return selectedTools.map((tool) => {
+        const existingRoute = toolRoutes.get(tool.name);
+        if (existingRoute && existingRoute.serverName !== serverName) {
+          throw new Error(`Duplicate MCP tool name: ${tool.name}`);
+        }
+        toolRoutes.set(tool.name, { serverName, toolName: tool.name, config });
+        return {
+          type: "function" as const,
+          function: {
+            name: tool.name,
+            description: tool.description ?? "Use this configured tool.",
+            parameters: (tool.inputSchema ?? {
+              type: "object",
+              properties: {},
+            }) as Tool["function"]["parameters"],
+          },
+        };
+      });
+    }
+
+    export async function getConfiguredTools(): Promise<Tool[]> {
+      const configuration = await getToolConfiguration();
+      const definitions: Tool[] = [];
+
+      for (const [serverName, config] of Object.entries(
+        configuration.mcp_servers,
+      )) {
+        if (!config.enabled) continue;
+        try {
+          const client = await getClient(serverName, config);
+          const result = await client.listTools();
+          definitions.push(
+            ...getMcpTools(result.tools as McpTool[], serverName, config),
+          );
+        } catch (error) {
+          logger.error(
+            {
+              event: "ai.tools_load_failed",
+              serverName,
+              errorType: error instanceof Error ? error.name : "Unknown",
+            },
+            "Could not load tools from MCP server",
+          );
+          clients.delete(serverName);
+        }
+      }
+      return definitions;
+    }
+
+    function normalizeArguments(args: Record<string, unknown>, route: ToolRoute) {
+      const urlArgument = route.config.normalize_url_arguments[route.toolName];
+      const value = urlArgument ? args[urlArgument] : undefined;
+      if (!urlArgument || typeof value !== "string") return args;
+
+      const markdownMatch = value.match(
+        /^\s*\[[^\]]+\]\((https?:\/\/[^\s)]+)\)[),.;]*\s*$/i,
+      );
+      const candidate = (markdownMatch?.[1] ?? value).trim();
+      return { ...args, [urlArgument]: candidate.replace(/[),.;]+$/, "") };
+    }
+
+    function extractToolResult(result: unknown): ToolExecution {
+      if (result === null || typeof result !== "object") {
+        return { ok: false, text: "MCP server returned an invalid tool result." };
+      }
+      const response = result as {
+        content?: ToolContent[];
+        isError?: boolean;
+      };
+      const text = (response.content ?? [])
+        .filter((item) => item.type === "text" && item.text)
+        .map((item) => item.text)
+        .join("\n")
+        .slice(0, 12_000);
+      return { ok: !response.isError && text.trim().length > 0, text };
+    }
+
+    async function executeConfiguredTool(
+      name: string,
+      args: Record<string, unknown>,
+      availableTools: Tool[] | undefined,
+    ): Promise<ToolExecution> {
+      if (!availableTools?.some((tool) => tool.function.name === name)) {
+        return { ok: false, text: `Tool ${name} is not configured.` };
+      }
+
+      const route = toolRoutes.get(name);
+      if (!route) return { ok: false, text: `Tool ${name} is not configured.` };
+
+      try {
+        const client = await getClient(route.serverName, route.config);
+        const startedAt = Date.now();
+        const result = extractToolResult(
+          await client.callTool({
+            name: route.toolName,
+            arguments: normalizeArguments(args, route),
+          }),
+        );
+        logger.info({
+          event: "ai.tool_call",
+          serverName: route.serverName,
+          ok: result.ok,
+          durationMs: Date.now() - startedAt,
+        });
+        return result;
+      } catch (error) {
+        logger.error(
+          {
+            event: "ai.tool_call_failed",
+            serverName: route.serverName,
+            errorType: error instanceof Error ? error.name : "Unknown",
+          },
+          "Could not execute configured MCP tool",
+        );
+        clients.delete(route.serverName);
+        return {
+          ok: false,
+          text: `Tool ${name} failed: ${error instanceof Error ? error.message : "Unknown error"}`,
+        };
+      }
+    }
+
+    function isEvidenceTool(name: string) {
+      return [...toolRoutes.entries()].some(
+        ([toolName, route]) =>
+          toolName === name && route.config.evidence_tools.includes(route.toolName),
+      );
+    }
+
+    async function runChatRound(
+      request: BuiltChatRequest,
+      messages: Message[],
+      tools: Tool[] | undefined,
+      onChunk?: ChunkHandler,
+    ): Promise<ChatResponse> {
+      const base = {
+        model: request.model,
+        messages,
+        think: request.think,
+        keep_alive: keepAlive,
+        options: { num_ctx: request.contextWindow },
+        ...(tools?.length ? { tools } : {}),
+      };
+
+      if (!request.stream || !onChunk) {
+        return ollama.chat({ ...base, stream: false });
+      }
+
+      const stream = await ollama.chat({ ...base, stream: true });
+      let content = "";
+      let thinking = "";
+      const toolCalls: ToolCall[] = [];
+      let finalChunk: ChatResponse | undefined;
+
+      for await (const chunk of stream) {
+        finalChunk = chunk;
+        const nextContent = chunk.message.content ?? "";
+        const nextThinking = chunk.message.thinking ?? "";
+        content += nextContent;
+        thinking += nextThinking;
+        if (chunk.message.tool_calls?.length) {
+          toolCalls.push(...chunk.message.tool_calls);
+        }
+        if (nextContent || nextThinking) {
+          onChunk({ content: nextContent, thinking: nextThinking });
+        }
+      }
+
+      if (!finalChunk) {
+        throw new Error("Ollama returned an empty response.");
+      }
+      return {
+        ...finalChunk,
+        message: {
+          ...finalChunk.message,
+          content,
+          thinking,
+          ...(toolCalls.length ? { tool_calls: toolCalls } : {}),
+        },
+      };
+    }
+
+    export async function chatWithTools(
+      request: BuiltChatRequest,
+      onChunk?: ChunkHandler,
+    ): Promise<ChatResponse> {
+      const messages: Message[] = [...request.messages];
+      let response = await runChatRound(request, messages, request.tools, onChunk);
+
+      for (let round = 0; round < maxToolRounds; round += 1) {
+        const toolCalls = response.message.tool_calls ?? [];
+        if (toolCalls.length === 0) return response;
+
+        messages.push(response.message);
+        for (const toolCall of toolCalls) {
+          const result = await executeConfiguredTool(
+            toolCall.function.name,
+            toolCall.function.arguments,
+            request.tools,
+          );
+          messages.push({
+            role: "tool",
+            tool_name: toolCall.function.name,
+            content: result.ok
+              ? result.text.slice(0, maxToolResultChars)
+              : `The tool did not return usable information. ${result.text.slice(0, maxToolErrorChars)}`,
+          });
+
+          if (
+            isEvidenceTool(toolCall.function.name) &&
+            result.ok &&
+            result.text.trim().length >= minEvidenceChars
+          ) {
+            return runChatRound(request, messages, undefined, onChunk);
+          }
+        }
+
+        response = await runChatRound(request, messages, request.tools, onChunk);
+      }
+
+      return response;
+    }
+  tools.example.yml: |
+    # Copy this file to tools.yml to configure available MCP tools.
+    mcp_servers:
+      playwright:
+        enabled: true
+        package:
+          manager: npm
+          name: "@playwright/mcp"
+          version: "0.0.86"
+          integrity: "sha512-4SL9OSINmik3+EObCYJIxH8BkhcqqGU6CM8XIgztW015iBVR9WR6Q0xF180Ery+xuEVyyK5r6nC2bOg3zjgCoA=="
+        browser_engines:
+          - firefox
+        command: node
+        args:
+          - "{package_dir}/node_modules/@playwright/mcp/cli.js"
+          - --browser=firefox
+          - --headless
+        # null exposes every discovered tool; a list restricts tools.
+        allowed_tools: null
+        # Tool names whose successful results can be sent straight to the model.
+        evidence_tools:
+          - browser_snapshot
+          - browser_evaluate
+          - browser_run_code
+        # Normalize markdown-wrapped URLs before passing them to the MCP server.
+        normalize_url_arguments:
+          browser_navigate: url
+  tools.yml: |
+    mcp_servers: {}
+kind: ConfigMap
+metadata:
+  labels:
+    io.kompose.service: server
+  name: server-cm0
