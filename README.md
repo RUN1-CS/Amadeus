@@ -73,45 +73,53 @@ Amadeus/
 ### Installation
 
 The server loads the ignored runtime configuration from
-`server/ai/tools/tools.yml`. If that file is missing or empty, it uses the
-example configuration. To customize the available tools, create the runtime
-file from the example:
+`server/ai/tools/tools-config/tools.yml`. If that file is missing or empty, it
+uses the example configuration. To customize the available tools, create the
+runtime file from the example:
 
 ```bash
-cp server/ai/tools/tools.example.yml server/ai/tools/tools.yml
+cp server/ai/tools/tools-config/tools.example.yml server/ai/tools/tools-config/tools.yml
 ```
 
 The Docker image creates an empty `tools.yml` placeholder and includes the
-example configuration. Docker Compose mounts the tools directory read-only, so
-the image builds even when the ignored runtime file is absent. After editing
-`tools.yml`, the deployment owner can rebuild and recreate the server:
+example configuration. Docker Compose mounts the configuration directory
+read-only, so the image builds even when the ignored runtime file is absent.
+After editing `tools.yml`, the deployment owner can recreate the server:
 
 ```bash
-docker compose up -d --build --force-recreate server
+docker compose up -d --force-recreate server
 ```
 
 Recreating the container starts a fresh healthcheck grace period, five minutes
 by default. Set `SERVER_HEALTHCHECK_START_PERIOD` in `.env` to adjust it.
 
-Configure MCP servers under `mcp_servers`; each enabled server defines its
-package manager, exact package version and integrity, command, arguments,
-allowed tool names, and optional tool-loop behavior. `npm` is currently the
-only supported package manager. On startup, the installer uses the public npm
-registry, installs enabled packages into an isolated `.mcp-tools` directory,
-disables package lifecycle scripts, and verifies the installed package against
-the configured SHA-512 integrity value before starting MCP servers. Matching
-packages are reused on subsequent starts; package changes trigger a reinstall.
+Configure MCP servers under `mcp_servers`. Existing entries default to
+`transport: stdio` and define a pinned npm package, command, and arguments.
+The installer installs these packages into an isolated `.mcp-tools` directory,
+disables package lifecycle scripts, and verifies each package against its
+configured SHA-512 integrity value. Matching packages are reused; package
+changes trigger a reinstall.
+
+For remote MCP servers, set `transport: http`, provide the server's Streamable
+HTTP `url`, and optionally add request `headers`. Header values can reference
+environment variables with `${NAME}`; the variable must be available in the
+server container environment. For example, the commented Home Assistant entry
+uses `http://homeassistant:8123/api/mcp` and `HOME_ASSISTANT_MCP_TOKEN`.
+Home Assistant may require interactive OAuth; this client currently supports
+static headers but does not complete an OAuth authorization flow.
+
 Set `allowed_tools` to a list to restrict tools, or leave it `null` to expose
-all tools reported by that MCP server. The example uses Playwright MCP, while
-the tool loader and dispatcher work with any MCP server using stdio transport.
-For browser integrations, `browser_engines` can request a supported browser;
-Playwright then installs the browser and required OS packages during startup.
-This optional setup requires network access and a container user with permission
-to install system packages, and can delay the server becoming healthy on its
-first start. Set the server's `enabled` value to `false` to skip package and
-browser installation.
-Treat this configuration as privileged: enabled MCP packages and their
-configured commands execute inside the server container.
+all tools reported by the MCP server. `evidence_tools` and
+`normalize_url_arguments` customize tool-loop behavior. For stdio browser
+integrations, `browser_engines` can request a supported browser; Playwright
+then installs the browser and required OS packages during startup. This
+optional setup requires network access and permission to install system
+packages, and can delay the server becoming healthy on first start. Set the
+server's `enabled` value to `false` to skip connection or installation.
+
+Treat this configuration as privileged: enabled stdio servers execute
+configured commands inside the server container, and HTTP servers can perform
+actions allowed by their remote account.
 
 Build and start the application with Docker Compose:
 

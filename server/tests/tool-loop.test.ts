@@ -35,6 +35,14 @@ vi.mock("@modelcontextprotocol/sdk/client/stdio.js", () => ({
     constructor(public options: unknown) {}
   },
 }));
+vi.mock("@modelcontextprotocol/sdk/client/streamableHttp.js", () => ({
+  StreamableHTTPClientTransport: class {
+    constructor(
+      public url: URL,
+      public options: unknown,
+    ) {}
+  },
+}));
 vi.mock("../ai/client.js", () => ({ ollama: { chat: mocks.chat } }));
 
 import { chatWithTools, getConfiguredTools } from "../ai/tools/tool-loop.js";
@@ -42,6 +50,7 @@ import { validateToolConfiguration } from "../ai/tools/tool-config.js";
 
 let temporaryDirectory: string | undefined;
 let originalConfigPath: string | undefined;
+let originalHomeAssistantToken: string | undefined;
 
 afterEach(async () => {
   if (temporaryDirectory) {
@@ -53,6 +62,11 @@ afterEach(async () => {
   } else {
     process.env.TOOLS_CONFIG_PATH = originalConfigPath;
   }
+  if (originalHomeAssistantToken === undefined) {
+    delete process.env.HOME_ASSISTANT_MCP_TOKEN;
+  } else {
+    process.env.HOME_ASSISTANT_MCP_TOKEN = originalHomeAssistantToken;
+  }
 });
 
 describe("configured MCP tool loop", () => {
@@ -63,7 +77,10 @@ describe("configured MCP tool loop", () => {
   });
 
   it("accepts the checked-in declarative package example", async () => {
-    const example = await readFile("ai/tools/tools.example.yml", "utf8");
+    const example = await readFile(
+      "ai/tools/tools-config/tools.example.yml",
+      "utf8",
+    );
     const configuration = validateToolConfiguration(parse(example));
 
     expect(configuration.mcp_servers.playwright.package).toEqual({
@@ -223,5 +240,45 @@ describe("configured MCP tool loop", () => {
     expect(() => validateToolConfiguration(config)).toThrow(
       "Invalid MCP server configuration: records",
     );
+  });
+
+  it("connects to Streamable HTTP servers with environment-backed headers", async () => {
+    temporaryDirectory = await mkdtemp(join(tmpdir(), "amadeus-tools-"));
+    originalConfigPath = process.env.TOOLS_CONFIG_PATH;
+    originalHomeAssistantToken = process.env.HOME_ASSISTANT_MCP_TOKEN;
+    process.env.HOME_ASSISTANT_MCP_TOKEN = "test-token";
+    const configPath = join(temporaryDirectory, "tools.yml");
+    process.env.TOOLS_CONFIG_PATH = configPath;
+    await writeFile(
+      configPath,
+      [
+        "mcp_servers:",
+        "  home_assistant:",
+        "    enabled: true",
+        "    transport: http",
+        "    url: http://homeassistant:8123/api/mcp",
+        "    headers:",
+        '      Authorization: "Bearer ${HOME_ASSISTANT_MCP_TOKEN}"',
+      ].join("\n"),
+    );
+
+    vi.resetModules();
+    mocks.connect.mockClear();
+    mocks.listTools.mockResolvedValue({ tools: [] });
+    const { getConfiguredTools: getHttpConfiguredTools } = await import(
+      "../ai/tools/tool-loop.js"
+    );
+
+    await getHttpConfiguredTools();
+
+    expect(mocks.connect).toHaveBeenCalledTimes(1);
+    expect(mocks.connect.mock.calls[0][0]).toMatchObject({
+      url: new URL("http://homeassistant:8123/api/mcp"),
+      options: {
+        requestInit: {
+          headers: { Authorization: "Bearer test-token" },
+        },
+      },
+    });
   });
 });

@@ -27,6 +27,42 @@ export interface UpdateMemoryParams {
   embedding?: number[] | null;
 }
 
+export interface ToolRoute {
+  serverName: string;
+  toolName: string;
+  config: McpServerConfig;
+}
+
+export interface ToolConfiguration {
+  mcp_servers: Record<string, McpServerConfig>;
+}
+
+export interface McpServerOptions {
+  enabled: boolean;
+  allowed_tools: string[] | null;
+  normalize_url_arguments: Record<string, string>;
+  evidence_tools: string[];
+}
+
+export interface StdioMcpServerConfig extends McpServerOptions {
+  transport: "stdio";
+  package: {
+    manager: "npm";
+    name: string;
+    version: string;
+    integrity: string;
+  };
+  command: string;
+  args: string[];
+  browser_engines: ("chromium" | "firefox" | "webkit")[];
+}
+
+export interface HttpMcpServerConfig extends McpServerOptions {
+  transport: "http";
+  url: string;
+  headers: Record<string, string>;
+}
+
 export type PublicUser = {
   id: number;
   username: string;
@@ -91,3 +127,10 @@ export type UploadedFile = {
 };
 
 export type AiModelType = "ollama" | "comfyui";
+
+export type ChunkHandler = (chunk: {
+  content?: string;
+  thinking?: string;
+}) => void;
+
+export type McpServerConfig = StdioMcpServerConfig | HttpMcpServerConfig;
