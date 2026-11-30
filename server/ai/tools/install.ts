@@ -7,11 +7,11 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { logger } from "../../logger.js";
+import type { StdioMcpServerConfig } from "../../types.js";
 import {
   getMcpInstallRoot,
   getMcpServerDirectory,
   getToolConfiguration,
-  type McpServerConfig,
 } from "./tool-config.js";
 
 const npmRegistry = "https://registry.npmjs.org/";
@@ -68,7 +68,7 @@ function runCapture(
 
 async function verifyPackageIntegrity(
   directory: string,
-  config: McpServerConfig,
+  config: StdioMcpServerConfig,
 ) {
   const lockPath = join(directory, "package-lock.json");
   const lock = JSON.parse(await readFile(lockPath, "utf8")) as {
@@ -76,7 +76,8 @@ async function verifyPackageIntegrity(
   };
   const installed = lock.packages?.[`node_modules/${config.package.name}`];
   if (
-    installed?.version !== config.package.version ||
+    !installed ||
+    installed.version !== config.package.version ||
     installed.integrity !== config.package.integrity
   ) {
     throw new Error(
@@ -85,7 +86,10 @@ async function verifyPackageIntegrity(
   }
 }
 
-async function isPackageInstalled(directory: string, config: McpServerConfig) {
+async function isPackageInstalled(
+  directory: string,
+  config: StdioMcpServerConfig,
+) {
   try {
     const lock = JSON.parse(
       await readFile(join(directory, "package-lock.json"), "utf8"),
@@ -100,8 +104,9 @@ async function isPackageInstalled(directory: string, config: McpServerConfig) {
     ) as { version?: string };
     const installed = lock.packages?.[`node_modules/${config.package.name}`];
     return (
+      installed !== undefined &&
       manifest.version === config.package.version &&
-      installed?.version === config.package.version &&
+      installed.version === config.package.version &&
       installed.integrity === config.package.integrity
     );
   } catch (error) {
@@ -110,7 +115,10 @@ async function isPackageInstalled(directory: string, config: McpServerConfig) {
   }
 }
 
-async function installPackage(serverName: string, config: McpServerConfig) {
+async function installPackage(
+  serverName: string,
+  config: StdioMcpServerConfig,
+) {
   await mkdir(getMcpInstallRoot(), { recursive: true, mode: 0o700 });
   const directory = getMcpServerDirectory(serverName);
   await mkdir(directory, { recursive: true, mode: 0o700 });
@@ -204,7 +212,7 @@ async function auditPackage(serverName: string, directory: string) {
 
 async function installBrowserEngines(
   serverName: string,
-  config: McpServerConfig,
+  config: StdioMcpServerConfig,
   directory: string,
 ) {
   if (config.browser_engines.length === 0) return;
@@ -244,7 +252,7 @@ export async function installConfiguredTools() {
   for (const [serverName, server] of Object.entries(
     configuration.mcp_servers,
   )) {
-    if (!server.enabled) continue;
+    if (!server.enabled || server.transport === "http") continue;
 
     logger.info(
       {

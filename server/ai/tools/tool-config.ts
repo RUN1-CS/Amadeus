@@ -4,28 +4,13 @@
 import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
+import type {
+  ToolConfiguration,
+  McpServerConfig,
+  McpServerOptions,
+} from "../../types.js";
 import { parse } from "yaml";
 import { logger } from "../../logger.js";
-
-export interface McpServerConfig {
-  enabled: boolean;
-  package: {
-    manager: "npm";
-    name: string;
-    version: string;
-    integrity: string;
-  };
-  command: string;
-  args: string[];
-  browser_engines: ("chromium" | "firefox" | "webkit")[];
-  allowed_tools: string[] | null;
-  normalize_url_arguments: Record<string, string>;
-  evidence_tools: string[];
-}
-
-export interface ToolConfiguration {
-  mcp_servers: Record<string, McpServerConfig>;
-}
 
 let configurationPromise: Promise<ToolConfiguration> | undefined;
 
@@ -61,9 +46,7 @@ function isBrowserEngineArray(
 ): value is ("chromium" | "firefox" | "webkit")[] {
   return (
     isStringArray(value) &&
-    value.every((engine) =>
-      ["chromium", "firefox", "webkit"].includes(engine),
-    )
+    value.every((engine) => ["chromium", "firefox", "webkit"].includes(engine))
   );
 }
 
@@ -84,7 +67,7 @@ export function getMcpServerDirectory(serverName: string) {
 
 async function readConfigurationText(): Promise<string> {
   const configuredPath = resolve(
-    process.env.TOOLS_CONFIG_PATH ?? "ai/tools/tools.yml",
+    process.env.TOOLS_CONFIG_PATH ?? "ai/tools/tools-config/tools.yml",
   );
 
   try {
@@ -103,7 +86,7 @@ async function readConfigurationText(): Promise<string> {
   }
 
   return readFile(
-    resolve(process.cwd(), "ai/tools/tools.example.yml"),
+    resolve(process.cwd(), "ai/tools/tools-config/tools.example.yml"),
     "utf8",
   );
 }
@@ -114,6 +97,7 @@ function parseMcpServerConfig(name: string, value: unknown): McpServerConfig {
   }
   const {
     enabled,
+    transport = "stdio",
     package: packageConfig,
     command,
     args,
@@ -121,26 +105,13 @@ function parseMcpServerConfig(name: string, value: unknown): McpServerConfig {
     allowed_tools,
     normalize_url_arguments,
     evidence_tools,
+    url,
+    headers = {},
   } = value;
 
   if (
     typeof enabled !== "boolean" ||
-    !isRecord(packageConfig) ||
-    packageConfig.manager !== "npm" ||
-    typeof packageConfig.name !== "string" ||
-    !/^(@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/.test(
-      packageConfig.name,
-    ) ||
-    packageConfig.name.length > 214 ||
-    typeof packageConfig.version !== "string" ||
-    !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(
-      packageConfig.version,
-    ) ||
-    !isSha512Integrity(packageConfig.integrity) ||
-    typeof command !== "string" ||
-    !command.trim() ||
-    !isStringArray(args) ||
-    (browser_engines !== undefined && !isBrowserEngineArray(browser_engines))
+    (transport !== "stdio" && transport !== "http")
   ) {
     throw new Error(`Invalid MCP server configuration: ${name}`);
   }
@@ -162,8 +133,67 @@ function parseMcpServerConfig(name: string, value: unknown): McpServerConfig {
     throw new Error(`Invalid MCP server configuration: ${name}`);
   }
 
-  return {
+  const options: McpServerOptions = {
     enabled,
+    allowed_tools: allowed_tools ?? null,
+    normalize_url_arguments: normalize_url_arguments ?? {},
+    evidence_tools: evidence_tools ?? [],
+  };
+
+  if (transport === "http") {
+    if (
+      typeof url !== "string" ||
+      !isStringRecord(headers) ||
+      Object.entries(headers).some(
+        ([header, headerValue]) =>
+          !/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(header) ||
+          /[\r\n]/.test(headerValue),
+      )
+    ) {
+      throw new Error(`Invalid MCP server configuration: ${name}`);
+    }
+
+    let parsedUrl: URL;
+    try {
+      parsedUrl = new URL(url);
+    } catch {
+      throw new Error(`Invalid MCP server configuration: ${name}`);
+    }
+    if (
+      !["http:", "https:"].includes(parsedUrl.protocol) ||
+      parsedUrl.username ||
+      parsedUrl.password
+    ) {
+      throw new Error(`Invalid MCP server configuration: ${name}`);
+    }
+
+    return { ...options, transport, url, headers };
+  }
+
+  if (
+    !isRecord(packageConfig) ||
+    packageConfig.manager !== "npm" ||
+    typeof packageConfig.name !== "string" ||
+    !/^(@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/.test(
+      packageConfig.name,
+    ) ||
+    packageConfig.name.length > 214 ||
+    typeof packageConfig.version !== "string" ||
+    !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(
+      packageConfig.version,
+    ) ||
+    !isSha512Integrity(packageConfig.integrity) ||
+    typeof command !== "string" ||
+    !command.trim() ||
+    !isStringArray(args) ||
+    (browser_engines !== undefined && !isBrowserEngineArray(browser_engines))
+  ) {
+    throw new Error(`Invalid MCP server configuration: ${name}`);
+  }
+
+  return {
+    ...options,
+    transport,
     package: {
       manager: "npm",
       name: packageConfig.name,
@@ -173,9 +203,6 @@ function parseMcpServerConfig(name: string, value: unknown): McpServerConfig {
     command,
     args,
     browser_engines: browser_engines ?? [],
-    allowed_tools: allowed_tools ?? null,
-    normalize_url_arguments: normalize_url_arguments ?? {},
-    evidence_tools: evidence_tools ?? [],
   };
 }
 
