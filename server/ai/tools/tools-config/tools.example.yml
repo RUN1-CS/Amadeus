@@ -2,6 +2,7 @@
 mcp_servers:
   playwright:
     enabled: true
+    transport: stdio
     package:
       manager: npm
       name: "@playwright/mcp"
@@ -24,3 +25,12 @@ mcp_servers:
     # Normalize markdown-wrapped URLs before passing them to the MCP server.
     normalize_url_arguments:
       browser_navigate: url
+  # Example for a Home Assistant instance reachable from this container.
+  # If authentication is required, pass HOME_ASSISTANT_MCP_TOKEN into the
+  # server container environment before enabling this entry.
+  # home_assistant:
+  #   enabled: false
+  #   transport: http
+  #   url: http://homeassistant:8123/api/mcp
+  #   headers:
+  #     Authorization: "Bearer ${HOME_ASSISTANT_MCP_TOKEN}"

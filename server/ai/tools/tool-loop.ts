@@ -4,6 +4,7 @@
 // Runs chat rounds against Ollama and executes configured tool calls.
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { ChatResponse, Message, Tool, ToolCall } from "ollama";
 
 import {
@@ -14,42 +15,70 @@ import {
   minEvidenceChars,
 } from "../../config.js";
 import { logger } from "../../logger.js";
-import type { McpTool, ToolContent, ToolExecution } from "../../types.js";
+import type {
+  McpTool,
+  ToolContent,
+  ToolExecution,
+  ToolRoute,
+  ChunkHandler,
+  McpServerConfig,
+} from "../../types.js";
 import { ollama } from "../client.js";
-import {
-  getMcpServerDirectory,
-  getToolConfiguration,
-  type McpServerConfig,
-} from "./tool-config.js";
+import { getMcpServerDirectory, getToolConfiguration } from "./tool-config.js";
 import type { BuiltChatRequest } from "../request.js";
-
-type ChunkHandler = (chunk: { content?: string; thinking?: string }) => void;
-
-interface ToolRoute {
-  serverName: string;
-  toolName: string;
-  config: McpServerConfig;
-}
 
 const clients = new Map<string, Promise<Client>>();
 const toolRoutes = new Map<string, ToolRoute>();
 
+function getHttpHeaders(headers: Record<string, string>) {
+  return Object.fromEntries(
+    Object.entries(headers).map(([name, value]) => {
+      const resolved = value.replace(
+        /\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g,
+        (_match, variable: string) => {
+          const envValue = process.env[variable];
+          if (!envValue) {
+            throw new Error(
+              `Missing environment variable ${variable} referenced by MCP HTTP header ${name}.`,
+            );
+          }
+          return envValue;
+        },
+      );
+      if (resolved.includes("${")) {
+        throw new Error(
+          `Invalid environment variable reference in MCP HTTP header ${name}.`,
+        );
+      }
+      return [name, resolved];
+    }),
+  );
+}
+
+function getTransport(serverName: string, config: McpServerConfig) {
+  if (config.transport === "http") {
+    return new StreamableHTTPClientTransport(new URL(config.url), {
+      requestInit: { headers: getHttpHeaders(config.headers) },
+    });
+  }
+
+  const packageDirectory = getMcpServerDirectory(serverName);
+  return new StdioClientTransport({
+    command: config.command,
+    args: config.args.map((arg) =>
+      arg.replaceAll("{package_dir}", packageDirectory),
+    ),
+    cwd: packageDirectory,
+    stderr: "inherit",
+  });
+}
+
 function getClient(serverName: string, config: McpServerConfig) {
   let clientPromise = clients.get(serverName);
   if (!clientPromise) {
-    const packageDirectory = getMcpServerDirectory(serverName);
     const client = new Client({ name: "amadeus-chat", version: "1.0.0" });
     clientPromise = client
-      .connect(
-        new StdioClientTransport({
-          command: config.command,
-          args: config.args.map((arg) =>
-            arg.replaceAll("{package_dir}", packageDirectory),
-          ),
-          cwd: packageDirectory,
-          stderr: "inherit",
-        }),
-      )
+      .connect(getTransport(serverName, config))
       .then(() => client);
     clients.set(serverName, clientPromise);
     void clientPromise.catch(() => clients.delete(serverName));
