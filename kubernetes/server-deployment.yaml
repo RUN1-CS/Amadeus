@@ -70,8 +70,8 @@ spec:
             - name: TRUST_PROXY
               value: "false"
             - name: UNLOAD_MODEL_BEFORE_IMAGE
-              value: "false"
-          image: server
+              value: "true"
+          image: ghcr.io/run1-cs/amadeus-server:main
           livenessProbe:
             exec:
               command:
