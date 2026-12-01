@@ -22,6 +22,7 @@ spec:
     spec:
       containers:
         - image: ghcr.io/run1-cs/amadeus-web:main
+          imagePullPolicy: Always
           name: web
           ports:
             - containerPort: 80
