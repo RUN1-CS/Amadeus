@@ -58,12 +58,6 @@ vi.mock("../ai.js", () => ({
   loadModels: vi.fn(),
 }));
 
-vi.mock("../comfyui.js", () => ({
-  getComfyModels: vi.fn(() => ({ models: [], error: undefined })),
-  loadComfyModels: vi.fn(),
-  getComfyImage: vi.fn(),
-}));
-
 vi.mock("../backups.js", () => ({
   createDatabaseBackup: mocks.createDatabaseBackup,
   createRestoreUploadPath: vi.fn(),

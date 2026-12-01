@@ -28,9 +28,6 @@ const mocks = vi.hoisted(() => ({
   generateChatTitle: vi.fn(),
   getModels: vi.fn(),
   getMessageEmbedding: vi.fn(),
-  decideImageGeneration: vi.fn(),
-  releaseModelForImage: vi.fn(),
-  generateImage: vi.fn(),
 }));
 
 vi.mock("../sessions.js", () => ({
@@ -53,12 +50,6 @@ vi.mock("../ai.js", () => ({
   generateChatTitle: mocks.generateChatTitle,
   getModels: mocks.getModels,
   getMessageEmbedding: mocks.getMessageEmbedding,
-  decideImageGeneration: mocks.decideImageGeneration,
-  releaseModelForImage: mocks.releaseModelForImage,
-}));
-
-vi.mock("../comfyui.js", () => ({
-  generateImage: mocks.generateImage,
 }));
 
 import { attachWebSocketServer } from "../websocket.js";
@@ -103,7 +94,6 @@ beforeEach(() => {
   mocks.saveMessage.mockResolvedValue(true);
   mocks.getModels.mockReturnValue({ models: [{ name: "test-model" }] });
   mocks.getMessageEmbedding.mockResolvedValue([0.1, 0.2]);
-  mocks.decideImageGeneration.mockResolvedValue({ generate: false });
   mocks.generateChatTitle.mockResolvedValue(undefined);
   mocks.buildChatRequest.mockResolvedValue({
     model: "test-model",
@@ -221,82 +211,6 @@ describe("WebSocket API", () => {
       [0.1, 0.2],
       undefined,
     );
-    ws.close();
-  });
-
-  it("passes inferred aspect and style to image generation", async () => {
-    mocks.decideImageGeneration.mockResolvedValue({
-      generate: true,
-      positive: "a cat",
-      negative: "text",
-      aspect: "landscape",
-      style: "anime",
-    });
-    mocks.generateImage.mockResolvedValue({
-      filename: "generated.png",
-      subfolder: "",
-      type: "output",
-    });
-
-    const ws = await openSocket();
-    await sendAndCollect(ws, {
-      type: "authenticate",
-      token: "valid-token",
-    });
-
-    const messages = await collectUntilDone(ws, {
-      type: "message",
-      chatId: 12,
-      model: "test-model",
-      generativeModel: "checkpoint",
-      prompt: "Draw a cat",
-    });
-
-    expect(mocks.generateImage).toHaveBeenCalledWith(
-      "checkpoint",
-      "a cat",
-      "text",
-      { aspect: "landscape", style: "anime" },
-    );
-    expect(mocks.releaseModelForImage).toHaveBeenCalledWith("test-model");
-    expect(mocks.releaseModelForImage.mock.invocationCallOrder[0]).toBeLessThan(
-      mocks.generateImage.mock.invocationCallOrder[0],
-    );
-    expect(messages.at(-1)?.type).toBe("done");
-    ws.close();
-  });
-
-  it("does not start image generation when unloading the chat model fails", async () => {
-    mocks.decideImageGeneration.mockResolvedValue({
-      generate: true,
-      positive: "a cat",
-      negative: "",
-      aspect: "square",
-      style: "other",
-    });
-    mocks.releaseModelForImage.mockRejectedValue(
-      new Error("Ollama unavailable"),
-    );
-
-    const ws = await openSocket();
-    await sendAndCollect(ws, {
-      type: "authenticate",
-      token: "valid-token",
-    });
-
-    const messages = await collectUntilDone(ws, {
-      type: "message",
-      chatId: 12,
-      model: "test-model",
-      generativeModel: "checkpoint",
-      prompt: "Draw a cat",
-    });
-
-    expect(mocks.generateImage).not.toHaveBeenCalled();
-    expect(messages[0]).toMatchObject({
-      type: "error",
-      error: "Ollama unavailable",
-    });
     ws.close();
   });
 

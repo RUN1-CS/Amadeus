@@ -35,13 +35,9 @@ export const embeddingModel =
   process.env.OLLAMA_EMBEDDING_MODEL ?? "nomic-embed-text";
 export const reservedOutputTokens = 1024;
 export const keepAlive = process.env.KEEPT_ALIVE ?? "30m";
-
-// ComfyUI
-export const comfyUiBaseUrl =
-  process.env.COMFYUI_BASE_URL ?? "http://comfyui:8188";
-export const comfyUiNegativePrompt =
-  process.env.COMFYUI_DEFAULT_NEGATIVE_PROMPT ?? "";
-export const tokensPerImage = Number(process.env.TOKENS_PER_IMAGE ?? 600);
+export const tokensPerInputImage = Number(
+  process.env.TOKENS_PER_INPUT_IMAGE ?? process.env.TOKENS_PER_IMAGE ?? 600,
+);
 
 // Memory
 export const maxMemoryResults = Number(process.env.MAX_MEMORY_RESULTS ?? 6);

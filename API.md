@@ -12,9 +12,6 @@ Base HTTP URL:
 http://localhost:8080
 ```
 
-The browser API client derives the host from
-`window.location.hostname` and uses port `8080`.
-
 ## Conventions
 
 - JSON requests and responses use `Content-Type: application/json; charset=utf-8`.
@@ -78,8 +75,7 @@ GET /health
 ```
 
 Returns `200 {"status":"ok"}` after the server has completed startup and is
-accepting requests. Docker Compose uses this endpoint before starting the web
-service.
+accepting requests. Docker Compose uses this endpoint as the server health check.
 
 ### Register
 
@@ -197,8 +193,8 @@ Authorization: Bearer <session-token>
 ```
 
 Returns application-wide account, conversation, message, and memory counts,
-the eight most recently registered usernames, and the latest cached Ollama and
-ComfyUI model-discovery status. The route requires an active session and an
+the eight most recently registered usernames, and the latest cached Ollama
+model-discovery status. The route requires an active session and an
 entry for the user in `user_admins`; other signed-in users receive `403`.
 
 The first account is the server owner. The owner is also an administrator and
@@ -308,11 +304,11 @@ PATCH /api/admin/models
 Authorization: Bearer <session-token>
 ```
 
-The GET response lists the discovered Ollama and ComfyUI models separately,
-with an `enabled` flag for regular-user access, plus any discovery errors.
-Models are enabled by default unless their state has been explicitly changed.
-PATCH accepts `{ "modelType": "ollama" | "comfyui", "modelName": "...",
-"enabled": true | false }`. Only currently discovered models can be updated.
+The GET response lists discovered Ollama models with an `enabled` flag for
+regular-user access, plus any discovery errors. Models are enabled by default
+unless their state has been explicitly changed. PATCH accepts
+`{ "modelType": "ollama", "modelName": "...", "enabled": true | false }`.
+Only currently discovered models can be updated.
 Changes affect model lists served to regular users and are also enforced when a
 model is requested. Administrators can continue to use every model.
 
@@ -481,7 +477,7 @@ Response: `200`
 ```
 
 Messages are returned oldest first. `model` is omitted for user messages and
-contains the model name or ComfyUI generative model for image responses.
+contains the Ollama model name for assistant responses.
 
 ### Upload chat attachments
 
@@ -653,60 +649,6 @@ Responses:
 
 ---
 
-## ComfyUI
-
-Both ComfyUI routes require authentication.
-
-### List checkpoints
-
-```http
-GET /api/comfy/models
-```
-
-Response: `200`
-
-```json
-{
-  "models": ["model-one.safetensors", "model-two.safetensors"],
-  "defaultNegativePrompt": "blurry, low quality",
-  "error": "Optional last load error"
-}
-```
-
-`error` is omitted when no load error is present. The server caches this list.
-If the cache is empty, requesting it retries loading from ComfyUI.
-
-### Fetch a generated image
-
-```http
-GET /api/comfy/image?filename=<name>&subfolder=<subfolder>&type=<type>
-```
-
-Query parameters:
-
-| Parameter   | Required | Description                                            |
-| ----------- | -------- | ------------------------------------------------------ |
-| `filename`  | yes      | ComfyUI output filename. Must not contain `/` or `\\`. |
-| `subfolder` | no       | ComfyUI subfolder. May be empty.                       |
-| `type`      | no       | `output`, `input`, or `temp`; defaults to `output`.    |
-
-Success returns the upstream image bytes with `200` and the upstream
-`Content-Type` (typically `image/png`). The response is cached privately by
-browsers for one hour.
-
-Invalid references receive:
-
-```json
-{
-  "error": "Invalid ComfyUI image reference."
-}
-```
-
-with status `400`.
-
-ComfyUI and image-view failures are returned as `500` JSON errors because this
-route goes through the HTTP dispatcher's catch handler.
-
 ---
 
 ## WebSocket API
@@ -801,7 +743,6 @@ Client:
       "kind": "image"
     }
   ],
-  "generativeModel": "model-one.safetensors",
   "tsundere": false,
   "thinking": true,
   "stream": true
@@ -815,8 +756,6 @@ Client:
 - `prompt` contains the text to send to the model.
 - `images` contains base64 image data for image-capable Ollama models.
 - `attachments` describe files already uploaded through the chat upload route.
-- `generativeModel` identifies a ComfyUI checkpoint when image generation is
-  selected or inferred.
 - `tsundere`, `thinking`, and `stream` affect the chat request behavior.
 
 Streaming responses contain partial message events:
@@ -869,48 +808,6 @@ and emit:
 Both user and assistant messages are persisted. Assistant embeddings and
 recent-message similarity searches are used for memory context. Title
 generation failures do not fail the chat.
-
-### Generate an image directly
-
-Client:
-
-```json
-{
-  "type": "generate_image",
-  "chatId": 12,
-  "prompt": "A red fox in a snowy forest",
-  "positivePrompt": "A red fox in a snowy forest",
-  "negativePrompt": "blurry",
-  "generativeModel": "model-one.safetensors"
-}
-```
-
-`positivePrompt` is preferred; `prompt` is used as a fallback. The server adds
-the configured default ComfyUI negative prompt and the supplied negative prompt.
-
-It saves both a user message and an assistant message, then sends:
-
-```json
-{
-  "type": "message",
-  "message": {
-    "content": "Generated image",
-    "attachments": [
-      {
-        "name": "amadeus_x.png",
-        "kind": "image",
-        "url": "/api/comfy/image?filename=amadeus_x.png&subfolder=&type=output"
-      }
-    ]
-  },
-  "full": true
-}
-```
-
-followed by `{ "type": "done" }`.
-
-If image generation is not explicitly requested, the server can infer it from
-the ordinary `message` flow and return the same image events.
 
 ### WebSocket errors
 

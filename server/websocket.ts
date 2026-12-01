@@ -10,8 +10,6 @@ import {
   generateChatTitle,
   getModels,
   getMessageEmbedding,
-  decideImageGeneration,
-  releaseModelForImage,
 } from "./ai.js";
 import { getErrorMessage } from "./errors.js";
 import { LocalizedError } from "./classes/localizedError.js";
@@ -27,7 +25,6 @@ import {
 import { getCachedUserBySession } from "./sessions.js";
 import type { PublicUser } from "./types.js";
 import type { ClientMessage } from "./protocol.js";
-import { generateImage, type GenerateOptions } from "./comfyui.js";
 import { maxPayloadBytes, heartbeatMs } from "./config.js";
 import { getErrorType, logger } from "./logger.js";
 
@@ -64,77 +61,6 @@ async function requireOwnedChat(
   return chatId;
 }
 
-// Generate an image, save both sides of the exchange, and send the result.
-// The caller has already verified chat ownership.
-async function generateAndSendImage(
-  ws: WebSocket,
-  user: PublicUser,
-  chatId: number,
-  data: ClientMessage,
-  options: GenerateOptions = {},
-) {
-  const positivePrompt = data.positivePrompt ?? data.prompt ?? "";
-  if (
-    !(await isAdmin(user.id)) &&
-    !(await isAiModelEnabled("comfyui", data.generativeModel ?? ""))
-  ) {
-    throw new LocalizedError(
-      "IMAGE_MODEL_UNAVAILABLE",
-      "This image model is not available to regular users.",
-    );
-  }
-  await releaseModelForImage(data.model ?? "");
-  const image = await generateImage(
-    data.generativeModel ?? "",
-    positivePrompt,
-    data.negativePrompt ?? "",
-    options,
-  );
-  const attachment = {
-    name: image.filename,
-    kind: "image" as const,
-    url: `/api/comfy/image?${new URLSearchParams(image).toString()}`,
-  };
-  await saveMessage(
-    user.id,
-    chatId,
-    "user",
-    data.prompt ?? positivePrompt,
-    data.generativeModel,
-    undefined,
-    data.attachments,
-  );
-  await saveMessage(
-    user.id,
-    chatId,
-    "assistant",
-    "Generated image",
-    data.generativeModel,
-    undefined,
-    [attachment],
-  );
-  send(ws, {
-    type: "message",
-    message: { content: "Generated image", attachments: [attachment] },
-    full: true,
-  });
-  send(ws, { type: "done" });
-}
-
-// Direct "generate_image" requests from the client.
-async function handleGenerateImage(
-  ws: WebSocket,
-  user: PublicUser,
-  data: ClientMessage,
-) {
-  const chatId = await requireOwnedChat(
-    user,
-    data.chatId,
-    "generating an image",
-  );
-  await generateAndSendImage(ws, user, chatId, data);
-}
-
 // Name a new chat from its first exchange. Failures are logged and ignored.
 async function titleFirstExchange(
   user: PublicUser,
@@ -167,7 +93,7 @@ async function sendMessage(
 
   if (
     !(await isAdmin(user.id)) &&
-    !(await isAiModelEnabled("ollama", data.model ?? ""))
+    !(await isAiModelEnabled(data.model ?? ""))
   ) {
     throw new LocalizedError(
       "CHAT_MODEL_UNAVAILABLE",
@@ -193,30 +119,6 @@ async function sendMessage(
     data,
     history,
   );
-
-  const imageDecision = await decideImageGeneration(
-    request.model,
-    prompt,
-    request.contextWindow,
-  );
-  if (imageDecision.generate) {
-    await generateAndSendImage(
-      ws,
-      user,
-      chatId,
-      {
-        ...data,
-        model: request.model,
-        positivePrompt: imageDecision.positive,
-        negativePrompt: imageDecision.negative,
-      },
-      {
-        aspect: imageDecision.aspect,
-        style: imageDecision.style,
-      },
-    );
-    return;
-  }
 
   // Save the user message while the model is generating; the embedding was
   // already computed for memory search.
@@ -303,7 +205,7 @@ async function handleMessage(ws: WebSocket, rawMessage: RawData) {
           ? [model.name]
           : [],
       );
-      const access = await getAiModelAccess("ollama", modelNames);
+      const access = await getAiModelAccess(modelNames);
       const enabled = new Set(
         access.filter((model) => model.enabled).map((model) => model.name),
       );
@@ -330,8 +232,6 @@ async function handleMessage(ws: WebSocket, rawMessage: RawData) {
       }
     } else if (data.type === "message") {
       await sendMessage(ws, user, data);
-    } else if (data.type === "generate_image") {
-      await handleGenerateImage(ws, user, data);
     }
   } catch (error) {
     logger.warn(

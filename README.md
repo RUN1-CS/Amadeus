@@ -1,66 +1,33 @@
-# Amadeus Chat
+# Amadeus Chat API
 
-A lightweight chat application built for local exploration and experimentation with AI-assisted conversations.
+A minimal HTTP and WebSocket API for authenticated, Ollama-backed conversations.
+This repository ships the server only and does not include a frontend.
 
 ## Overview
 
-This project provides a simple chat interface and supporting client/server logic for exchanging messages in a streamlined, developer-friendly setup. It is designed to be easy to run, easy to extend, and suitable for experimenting with conversational flows, prompts, and UI behavior.
+The API provides authentication, chat and message storage, memory, file uploads,
+administration, and optional MCP tool integrations.
 
 ## Features
 
-- Clean chat experience with a minimal user interface
-- Message-based interaction flow
-- Easy local setup for development
-- Extensible structure for adding new chat capabilities
-- ComfyUI image generation with selectable checkpoints, positive prompts, and negative prompts
-- Suitable for prototyping and experimentation
+- HTTP endpoints for accounts, chats, memories, and administration
+- WebSocket streaming for Ollama chat responses
+- Optional image/PDF/text attachments for supported chat models
+- Optional MCP tool integrations
 
 ## Project Structure
 
 ```text
 Amadeus/
-├── models/                  # Local AI models
-├── output/                  # Generated output
-│
-├── server/                   # Backend (Node.js + TypeScript)
-│   ├── classes/              # Shared classes
-│   ├── db/                   # Database layer
-│   │   └── migrations/       # SQL schema migrations
+├── server/                   # Node.js + TypeScript API
+│   ├── ai/                   # Ollama, memory, and MCP tool integrations
+│   ├── db/                   # PostgreSQL access and migrations
 │   ├── http/                 # HTTP route handlers
-│   ├── ai/                   # AI model integration
-│   ├── ai.ts                 # AI model management
-│   ├── backups.ts            # Database backup management
-│   ├── comfyui.ts            # ComfyUI integration
-│   ├── config.ts             # Environment and server configuration
-│   ├── data-encryption.ts    # User data encryption
-│   ├── logger.ts             # Application logging
-│   ├── protocol.ts           # Communication protocol
-│   ├── websocket.ts          # WebSocket communication
-│   └── index.ts              # Backend entry point
-│
-├── web/                      # Frontend (Vue + TypeScript)
-│   ├── public/               # Static assets
-│   └── src/
-│       ├── components/       # Reusable UI components
-│       │   ├── admin/        # Administration panels
-│       │   ├── chat/         # Chat interface components
-│       │   └── common/       # Shared components
-│       ├── composables/      # Reusable Vue composition logic
-│       ├── locales/          # Localization
-│       ├── router/           # Application routing
-│       ├── services/         # API and frontend services
-│       ├── stores/           # Pinia state management
-│       │   └── ollama/       # Ollama store files
-│       ├── types/            # Frontend TypeScript definitions
-│       ├── views/            # Application pages
-│       ├── App.vue           # Root Vue component
-│       └── main.ts           # Frontend entry point
-│
-├── API.md                    # API documentation
-├── compose.yml               # Docker Compose configuration
-├── .env.example              # Environment configuration template
-├── LICENSE
-└── readme.md
+│   ├── websocket.ts          # Streaming chat endpoint
+│   └── index.ts              # API entry point
+├── API.md                    # HTTP and WebSocket reference
+├── compose.yml               # API and PostgreSQL services
+└── kubernetes/               # Experimental deployment manifests
 ```
 
 ## Getting Started
@@ -68,7 +35,7 @@ Amadeus/
 ### Prerequisites
 
 - Docker and Docker Compose
-- A modern web browser
+- An Ollama instance reachable by the server
 
 ### Installation
 
@@ -129,13 +96,13 @@ docker compose up --build
 
 ### Development
 
-The application runs inside Docker. Start the development services with:
+The API and database run inside Docker. Start the development services with:
 
 ```bash
 docker compose up
 ```
 
-Then open the local URL shown in the terminal.
+The API is available at `http://localhost:8080` by default.
 
 ## Scripts
 
@@ -149,28 +116,16 @@ docker compose logs -f
 
 ## Configuration
 
-Copy `.env.example` to `.env` and set the required database and ComfyUI web credentials.
+Copy `.env.example` to `.env` and set the required database credentials.
 Generate `DATA_ENCRYPTION_KEY` with `openssl rand -base64 32`; keep it stable
 and secret, because losing or changing it makes encrypted user data unavailable.
-Set `VITE_NOVELTY=true` in `.env` to include the novelty languages in the web
-language selector. This is applied during the web image build, so rebuild the
-web service after changing it with `docker compose up --build web`.
-Set `VITE_DEVELOPMENT_NOTICE=false` in `.env` to disable the startup
-development notice for everyone using the deployment. This is also applied
-during the web image build, so rebuild the web service after changing it.
-The server connects to ComfyUI through `COMFYUI_BASE_URL` (the Compose default is
-`http://comfyui:8188`). `COMFYUI_NEGATIVE_PROMPT` provides the administrator's
-negative prompt for administration purposes; the user can still add some.
 
 Set `SERVER_BIND_ADDRESS` in `.env` to control which host interfaces publish the
 server port. Use `0.0.0.0` (the default) to allow LAN connections, or
 `127.0.0.1` to make the port accessible only from the host machine. Keep
 `SERVER_PORT` to choose the host port. Recreate the service after changing the
 setting with `docker compose up -d`.
-This controls direct access to the server's published port. `WEB_PORT` is a
-separate port and the web service proxies `/api` requests to the server; bind
-the web port to localhost as well if you also want to prevent LAN access to the
-API through that proxy.
+This controls direct access to the API's published port.
 
 Server logs are structured JSON written to standard output by Pino. Set
 `LOG_LEVEL` to `fatal`, `error`, `warn`, `info` (default), `debug`, or `trace` to
@@ -192,12 +147,6 @@ applies independently in each server process.
 
 See [API.md](./API.md) for the HTTP and WebSocket endpoint reference, including
 authentication, request/response schemas, upload behavior, and examples.
-
-The chat composer always shows the ComfyUI checkpoint selector. The selected chat
-model decides whether each request is ordinary conversation or image generation.
-For image requests it extracts and improves the positive prompt, separates negative
-prompt terms, and sends the result to ComfyUI. The user only needs to describe what
-they want naturally.
 
 ## Kubernetes
 

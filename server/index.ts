@@ -4,7 +4,6 @@
 // Starts the Node server and opens the WebSocket after Ollama models are loaded.
 import { port } from "./config.js";
 import { loadModels } from "./ai.js";
-import { loadComfyModels } from "./comfyui.js";
 import { createHttpServer } from "./http.js";
 import { attachWebSocketServer } from "./websocket.js";
 import { initializeDatabase } from "./db.js";
@@ -13,7 +12,6 @@ import { getErrorType, logger } from "./logger.js";
 try {
   await initializeDatabase();
   await loadModels();
-  await loadComfyModels();
 
   const httpServer = createHttpServer();
   attachWebSocketServer(httpServer);
