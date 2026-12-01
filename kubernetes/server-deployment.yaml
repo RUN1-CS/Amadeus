@@ -2,8 +2,8 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   annotations:
-    kompose.cmd: kompose convert
-    kompose.version: 1.38.0 (HEAD)
+    kompose.cmd: kompose convert -f ./compose.yml -o ./kubernetes
+    kompose.version: 1.39.0 (HEAD)
   labels:
     io.kompose.service: server
   name: server
@@ -17,8 +17,8 @@ spec:
   template:
     metadata:
       annotations:
-        kompose.cmd: kompose convert
-        kompose.version: 1.38.0 (HEAD)
+        kompose.cmd: kompose convert -f ./compose.yml -o ./kubernetes
+        kompose.version: 1.39.0 (HEAD)
       labels:
         io.kompose.service: server
     spec:
@@ -52,7 +52,7 @@ spec:
             - name: DATABASE_URL
               value: postgres://amadeus:change-this-password@postgres:5432/amadeus
             - name: DATA_ENCRYPTION_KEY
-              value: oGncxCtHGVtCJv3xfQf4cyRV8wVQWjBZmKpB6XUi+G4=
+              value: ***REMOVED***=
             - name: OLLAMA_BASE_URL
               value: http://host.docker.internal:11434
             - name: OLLAMA_EMBEDDING_MODEL
@@ -63,9 +63,15 @@ spec:
               value: pg_dump
             - name: PG_RESTORE_PATH
               value: pg_restore
+            - name: RATE_LIMIT_MAX_REQUESTS
+              value: "120"
+            - name: RATE_LIMIT_WINDOW_MS
+              value: "60000"
+            - name: TRUST_PROXY
+              value: "false"
             - name: UNLOAD_MODEL_BEFORE_IMAGE
-              value: "true"
-          image: ghcr.io/run1-cs/amadeus-server:main
+              value: "false"
+          image: server
           livenessProbe:
             exec:
               command:
