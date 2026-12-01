@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 RUN1-CS
 
-// Ollama model discovery: the cached model list, per-model context window and
-// tool support, and freeing VRAM before image generation.
+// Ollama model discovery: the cached model list, per-model context window, and
+// tool support.
 import { configuredContextWindow } from "../config.js";
 import { getErrorMessage } from "../errors.js";
 import { getErrorType, logger } from "../logger.js";
@@ -91,20 +91,4 @@ export function getModelInfo(model: string): Promise<ModelInfo> {
   });
   modelInfoCache.set(model, pending);
   return pending;
-}
-
-// When Ollama and ComfyUI share one GPU, free the chat model's VRAM before
-// generating an image. Opt in with UNLOAD_MODEL_BEFORE_IMAGE=true.
-export async function releaseModelForImage(model: string) {
-  if (!model || process.env.UNLOAD_MODEL_BEFORE_IMAGE !== "true") return;
-  try {
-    await ollama.generate({ model, prompt: "", keep_alive: 0 });
-    logger.info({ event: "ai.model_unloaded" }, "Model unloaded.");
-  } catch (error) {
-    logger.warn(
-      { event: "ai.model_unload_failed", errorType: getErrorType(error) },
-      "Could not unload model",
-    );
-    throw error;
-  }
 }

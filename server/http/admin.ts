@@ -14,7 +14,6 @@ import {
   setAiModelEnabled,
   reconcileUsersAfterRestore,
 } from "../db.js";
-import { getComfyModels, loadComfyModels } from "../comfyui.js";
 import { getModels, loadModels } from "../ai.js";
 import {
   createDatabaseBackup,
@@ -180,7 +179,6 @@ export async function handleAdminRequest(
       getAdminOverview(),
       getModels(),
     ]);
-    const comfyModels = getComfyModels();
     const ollamaNames = getOllamaModelNames(ollamaModels.models);
     sendJson(response, 200, {
       ...overview,
@@ -200,23 +198,6 @@ export async function handleAdminRequest(
             : undefined,
           errorLocalizationParams: ollamaModels.error
             ? { details: ollamaModels.error }
-            : undefined,
-        },
-        comfyui: {
-          status: comfyModels.error
-            ? comfyModels.models.length
-              ? "degraded"
-              : "unavailable"
-            : comfyModels.models.length
-              ? "available"
-              : "unavailable",
-          models: comfyModels.models,
-          error: comfyModels.error,
-          errorLocalizationCode: comfyModels.error
-            ? "AI_SERVICE_ERROR"
-            : undefined,
-          errorLocalizationParams: comfyModels.error
-            ? { details: comfyModels.error }
             : undefined,
         },
       },
@@ -335,27 +316,17 @@ export async function handleAdminRequest(
 
   if (path === "/api/admin/models" && request.method === "GET") {
     if (!(await requireAdmin(user.id, response))) return true;
-    const [ollamaModels, comfyModelNames] = await Promise.all([
-      loadModels(),
-      loadComfyModels(),
-    ]);
+    const ollamaModels = await loadModels();
     const ollamaNames = getOllamaModelNames(ollamaModels);
+    const error = getModels().error;
     sendJson(response, 200, {
-      ollama: await getAiModelAccess("ollama", ollamaNames),
-      comfyui: await getAiModelAccess("comfyui", comfyModelNames),
-      errors: {
-        ollama: getModels().error,
-        comfyui: getComfyModels().error,
-      },
+      ollama: await getAiModelAccess(ollamaNames),
+      errors: { ollama: error },
       errorLocalizationCodes: {
-        ollama: getModels().error ? "AI_SERVICE_ERROR" : undefined,
-        comfyui: getComfyModels().error ? "AI_SERVICE_ERROR" : undefined,
+        ollama: error ? "AI_SERVICE_ERROR" : undefined,
       },
       errorLocalizationParams: {
-        ollama: getModels().error ? { details: getModels().error } : undefined,
-        comfyui: getComfyModels().error
-          ? { details: getComfyModels().error }
-          : undefined,
+        ollama: error ? { details: error } : undefined,
       },
     });
     return true;
@@ -368,7 +339,7 @@ export async function handleAdminRequest(
     const modelName =
       typeof body.modelName === "string" ? body.modelName.trim() : "";
     if (
-      (modelType !== "ollama" && modelType !== "comfyui") ||
+      modelType !== "ollama" ||
       !modelName ||
       typeof body.enabled !== "boolean"
     ) {
@@ -380,15 +351,12 @@ export async function handleAdminRequest(
       );
       return true;
     }
-    const availableModels =
-      modelType === "ollama"
-        ? getOllamaModelNames(getModels().models)
-        : getComfyModels().models;
+    const availableModels = getOllamaModelNames(getModels().models);
     if (!availableModels.includes(modelName)) {
       sendError(response, 404, "AI_MODEL_NOT_FOUND", "AI model not found.");
       return true;
     }
-    await setAiModelEnabled(modelType, modelName, body.enabled);
+    await setAiModelEnabled(modelName, body.enabled);
     sendJson(response, 200, { modelType, modelName, enabled: body.enabled });
     return true;
   }

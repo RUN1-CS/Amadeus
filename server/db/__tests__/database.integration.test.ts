@@ -154,8 +154,13 @@ describe.skipIf(!dockerAvailable)("Database integration", () => {
     const result = await pool!.query(
       "SELECT name FROM migrations ORDER BY name",
     );
-    expect(result.rows).toHaveLength(8);
-    expect(result.rows.at(-1)?.name).toBe("008_user_owner.sql");
+    expect(result.rows).toHaveLength(9);
+    expect(result.rows.at(-1)?.name).toBe("009_ollama_only_model_access.sql");
+    await expect(
+      pool!.query(
+        "INSERT INTO ai_model_access (model_type, model_name) VALUES ('comfyui', 'removed')",
+      ),
+    ).rejects.toThrow();
     const owner = await pool!.query(
       "SELECT user_id FROM user_admins WHERE is_owner",
     );
