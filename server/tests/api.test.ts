@@ -12,6 +12,7 @@ import {
 } from "vitest";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
+import { rateLimitMaxRequests } from "../config.js";
 
 const mocks = vi.hoisted(() => ({
   register: vi.fn(),
@@ -511,4 +512,30 @@ describe("HTTP API", () => {
     expect(response.status).toBe(400);
     expect(body.localizationCode).toBe("INVALID_JSON_BODY");
   });
+
+  it.skipIf(rateLimitMaxRequests === 0)(
+    "limits REST API requests and leaves preflights and health checks available",
+    async () => {
+      let limited:
+        | Awaited<ReturnType<typeof api>>
+        | undefined;
+      for (let attempt = 0; attempt <= rateLimitMaxRequests; attempt += 1) {
+        const result = await api("/api/auth/me", {
+          headers: { Authorization: "Bearer valid-token" },
+        });
+        if (result.response.status === 429) {
+          limited = result;
+          break;
+        }
+      }
+
+      expect(limited?.response.status).toBe(429);
+      expect(limited?.body.localizationCode).toBe("RATE_LIMIT_EXCEEDED");
+      expect(Number(limited?.response.headers.get("retry-after"))).toBeGreaterThan(0);
+      expect((await api("/api/health", { method: "OPTIONS" })).response.status).toBe(
+        204,
+      );
+      expect((await api("/health")).response.status).toBe(200);
+    },
+  );
 });
