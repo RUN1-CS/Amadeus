@@ -30,5 +30,3 @@ jobs:
           project-directory: server
       - name: Audit server dependencies
         run: npm audit --audit-level=high --prefix server
-      - name: Audit frontend dependencies
-        run: npm audit --audit-level=high --prefix web

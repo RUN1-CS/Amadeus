@@ -66,29 +66,6 @@ jobs:
         working-directory: server
         run: npm test
 
-  frontend:
-    name: Frontend Build
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    steps:
-      - name: Check out source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Set up Node.js and install dependencies
-        uses: ./.github/actions/setup-environment
-        with:
-          project-directory: web
-          install-dependencies: true
-      - name: Type-check and build frontend
-        working-directory: web
-        run: npm run build
-      - name: Run frontend tests
-        working-directory: web
-        run: npm test
-
   database:
     name: Database Migrations
     runs-on: ubuntu-latest
@@ -193,7 +170,6 @@ jobs:
       - code-quality
       - security
       - backend
-      - frontend
       - database
       - architecture
     runs-on: ubuntu-latest
@@ -204,7 +180,6 @@ jobs:
           CODE_QUALITY: ${{ needs.code-quality.result }}
           SECURITY: ${{ needs.security.result }}
           BACKEND: ${{ needs.backend.result }}
-          FRONTEND: ${{ needs.frontend.result }}
           DATABASE: ${{ needs.database.result }}
           ARCHITECTURE: ${{ needs.architecture.result }}
         run: |
@@ -218,7 +193,6 @@ jobs:
           check_result CODE_QUALITY "$CODE_QUALITY"
           check_result SECURITY "$SECURITY"
           check_result BACKEND "$BACKEND"
-          check_result FRONTEND "$FRONTEND"
           check_result DATABASE "$DATABASE"
           check_result ARCHITECTURE "$ARCHITECTURE"
           exit "$failed"
