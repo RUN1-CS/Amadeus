@@ -2,7 +2,7 @@ name: Build and publish Docker images
 
 on:
   push:
-    branches: [main]
+    branches: [main, minimal-api-only]
     tags: ["v*.*.*"]
   workflow_dispatch:
 
@@ -21,7 +21,8 @@ jobs:
     name: Publish ${{ matrix.name }} image
     if: >-
       github.event_name == 'push' ||
-      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+      (github.event_name == 'workflow_dispatch' &&
+        (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/minimal-api-only'))
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -34,8 +35,6 @@ jobs:
         include:
           - name: server
             context: ./server
-          - name: web
-            context: ./web
 
     steps:
       - name: Check out source
@@ -60,7 +59,7 @@ jobs:
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
-          images: ${{ env.REGISTRY }}/${{ github.repository }}-${{ matrix.name }}
+          images: ${{ env.REGISTRY }}/${{ github.repository }}-${{ matrix.name }}-minimal
           tags: |
             type=ref,event=branch
             type=semver,pattern={{version}}

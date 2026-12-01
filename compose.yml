@@ -66,53 +66,6 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
-  comfyui:
-    image: ghcr.io/ai-dock/comfyui@sha256:ca4c95d4d4743d7d5683e57f5e0358fe586bc57578f66c2a844e9fa0650cc619
-
-    container_name: comfyui
-    restart: unless-stopped
-
-    ports:
-      - "127.0.0.1:8188:8188"
-      - "127.0.0.1:1111:1111"
-
-    volumes:
-      - ${COMFYUI_MODELS_PATH}:/opt/ComfyUI/models
-      - output:/opt/ComfyUI/output
-      - input:/opt/ComfyUI/input
-
-    environment:
-      AUTO_UPDATE: "false"
-      WEB_ENABLE_AUTH: ${WEBUI_ENABLE_AUTH:-true}
-      WEB_USER: ${WEBUI_USERNAME:-admin}
-      WEB_PASSWORD: ${WEBUI_PASSWORD:?Set WEB_PASSWORD in .env}
-      COMFYUI_ARGS: "--listen 0.0.0.0"
-
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: cdi
-              device_ids:
-                - nvidia.com/gpu=all
-              capabilities: [gpu]
-
-  web:
-    build:
-      context: ./web
-      dockerfile: Dockerfile
-      args:
-        VITE_NOVELTY: ${VITE_NOVELTY:-false}
-        VITE_DEVELOPMENT_NOTICE: ${VITE_DEVELOPMENT_NOTICE:-true}
-    ports:
-      - "${WEB_PORT:-3000}:80"
-    depends_on:
-      server:
-        condition: service_healthy
-      comfyui:
-        condition: service_started
-    restart: unless-stopped
-
 volumes:
   postgres-data:
   database-backups:

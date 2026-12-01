@@ -25,7 +25,7 @@ function sortedJson(value) {
   );
 }
 
-for (const project of ["server", "web"]) {
+for (const project of ["server"]) {
   const projectDirectory = resolve(repositoryRoot, project);
   const packageJson = JSON.parse(
     await readFile(resolve(projectDirectory, "package.json"), "utf8"),
@@ -61,4 +61,4 @@ for (const project of ["server", "web"]) {
 }
 
 if (hasErrors) process.exitCode = 1;
-else console.log("Both npm manifests match their lockfiles.");
+else console.log("The npm manifest matches its lockfile.");
