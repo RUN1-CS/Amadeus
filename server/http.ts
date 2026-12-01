@@ -20,6 +20,30 @@ import {
   sendNoContent,
 } from "./http/shared.js";
 import { HttpError } from "./classes/httpError.js";
+import {
+  rateLimitMaxRequests,
+  rateLimitWindowMs,
+  trustProxy,
+} from "./config.js";
+import { createRateLimiter } from "./rate-limit.js";
+
+const checkRateLimit = createRateLimiter(
+  rateLimitMaxRequests,
+  rateLimitWindowMs,
+);
+
+function getClientAddress(request: IncomingMessage) {
+  const forwarded =
+    trustProxy && typeof request.headers["x-forwarded-for"] === "string"
+      ? request.headers["x-forwarded-for"].split(",").at(-1)?.trim()
+      : undefined;
+  return forwarded || request.socket.remoteAddress || "unknown";
+}
+
+function isRateLimitedApiRequest(request: IncomingMessage) {
+  const path = request.url?.split("?", 1)[0] ?? "/";
+  return path === "/api" || path.startsWith("/api/");
+}
 
 function getSafeErrorDiagnostic(error: unknown) {
   return getErrorMessage(error)
@@ -121,6 +145,22 @@ export function createHttpServer() {
         durationMs: Date.now() - startedAt,
       });
     });
+    if (request.method !== "OPTIONS" && isRateLimitedApiRequest(request)) {
+      const rateLimit = checkRateLimit(getClientAddress(request));
+      if (rateLimit.limited) {
+        const retryAfterSeconds = rateLimit.retryAfterSeconds;
+        if (retryAfterSeconds !== undefined) {
+          response.setHeader("Retry-After", String(retryAfterSeconds));
+        }
+        sendError(
+          response,
+          429,
+          "RATE_LIMIT_EXCEEDED",
+          "Too many requests. Try again later.",
+        );
+        return;
+      }
+    }
     void handleRequest(request, response);
   });
 }
