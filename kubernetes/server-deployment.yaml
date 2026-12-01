@@ -69,6 +69,8 @@ spec:
               value: "60000"
             - name: TRUST_PROXY
               value: "false"
+            - name: TOOLS_CONFIG_PATH
+              value: /app/ai/tools/tools.yml
             - name: UNLOAD_MODEL_BEFORE_IMAGE
               value: "true"
           image: ghcr.io/run1-cs/amadeus-server:main
