@@ -41,6 +41,13 @@ The browser API client derives the host from
 - Unmatched routes receive `404 {"error":"Not found."}`.
 - Database and upstream-service failures generally receive `500`.
 - Duplicate usernames receive `409`.
+- REST API requests are limited per client IP to 120 requests per 60 seconds by
+  default. Exceeding the limit returns `429` with a `Retry-After` header.
+  Configure `RATE_LIMIT_MAX_REQUESTS` and `RATE_LIMIT_WINDOW_MS` through the
+  server environment; set the request limit to `0` to disable it. `TRUST_PROXY`
+  must be enabled only when direct server access is blocked and a trusted proxy
+  sanitizes `X-Forwarded-For`. The in-memory limit is local to each server
+  process. `OPTIONS` preflight requests and `/health` are not limited.
 
 ### Public user
 

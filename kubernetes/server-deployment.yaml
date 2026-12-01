@@ -63,6 +63,12 @@ spec:
               value: pg_dump
             - name: PG_RESTORE_PATH
               value: pg_restore
+            - name: RATE_LIMIT_MAX_REQUESTS
+              value: "120"
+            - name: RATE_LIMIT_WINDOW_MS
+              value: "60000"
+            - name: TRUST_PROXY
+              value: "false"
             - name: UNLOAD_MODEL_BEFORE_IMAGE
               value: "true"
           image: ghcr.io/run1-cs/amadeus-server:main

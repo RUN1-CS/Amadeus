@@ -4,6 +4,25 @@
 // Server
 export const port = Number(process.env.PORT ?? 8080);
 export const heartbeatMs = Number(process.env.HEARTBEAT_MS ?? 30_000);
+const defaultRateLimitMaxRequests = 120;
+const configuredRateLimitMaxRequests = Number(
+  process.env.RATE_LIMIT_MAX_REQUESTS ?? defaultRateLimitMaxRequests,
+);
+export const rateLimitMaxRequests =
+  Number.isSafeInteger(configuredRateLimitMaxRequests) &&
+  configuredRateLimitMaxRequests >= 0
+    ? configuredRateLimitMaxRequests
+    : defaultRateLimitMaxRequests;
+const defaultRateLimitWindowMs = 60_000;
+const configuredRateLimitWindowMs = Number(
+  process.env.RATE_LIMIT_WINDOW_MS ?? defaultRateLimitWindowMs,
+);
+export const rateLimitWindowMs =
+  Number.isSafeInteger(configuredRateLimitWindowMs) &&
+  configuredRateLimitWindowMs > 0
+    ? configuredRateLimitWindowMs
+    : defaultRateLimitWindowMs;
+export const trustProxy = process.env.TRUST_PROXY === "true";
 
 // Ollama
 export const ollamaBaseUrl =
