@@ -810,8 +810,6 @@ data:
         # Normalize markdown-wrapped URLs before passing them to the MCP server.
         normalize_url_arguments:
           browser_navigate: url
-  tools.yml: |
-    mcp_servers: {}
 kind: ConfigMap
 metadata:
   labels:
