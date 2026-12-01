@@ -65,7 +65,7 @@ spec:
               value: pg_restore
             - name: UNLOAD_MODEL_BEFORE_IMAGE
               value: "true"
-          image: server
+          image: ghcr.io/run1-cs/amadeus-server:main
           livenessProbe:
             exec:
               command:
