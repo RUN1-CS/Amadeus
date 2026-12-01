@@ -72,6 +72,7 @@ spec:
             - name: UNLOAD_MODEL_BEFORE_IMAGE
               value: "true"
           image: ghcr.io/run1-cs/amadeus-server:main
+          imagePullPolicy: Always
           livenessProbe:
             exec:
               command:
@@ -97,6 +98,15 @@ spec:
       volumes:
         - configMap:
             name: server-cm0
+            items:
+              - key: tools.yml
+                path: tools.yml
+              - key: tools.example.yml
+                path: tools.example.yml
+              - key: tools.yml
+                path: tools-config/tools.yml
+              - key: tools.example.yml
+                path: tools-config/tools.example.yml
           name: server-cm0
         - name: database-backups
           persistentVolumeClaim:
