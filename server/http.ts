@@ -11,7 +11,6 @@ import { getErrorType, logger } from "./logger.js";
 import { handleAdminRequest } from "./http/admin.js";
 import { handleAuthRequest } from "./http/auth.js";
 import { handleChatRequest } from "./http/chats.js";
-import { handleComfyRequest } from "./http/comfy.js";
 import { handleMemoryRequest } from "./http/memories.js";
 import {
   requireUser,
@@ -82,7 +81,6 @@ async function handleRequest(
     if (!user) return;
 
     if (await handleAdminRequest(request, response, url, user)) return;
-    if (await handleComfyRequest(request, response, url, user)) return;
     if (await handleChatRequest(request, response, path, user)) return;
     if (await handleMemoryRequest(request, response, path, user)) return;
 

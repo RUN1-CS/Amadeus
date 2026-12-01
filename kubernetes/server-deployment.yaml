@@ -24,9 +24,6 @@ spec:
     spec:
       containers:
         - env:
-            - name: COMFYUI_BASE_URL
-              value: http://comfyui:18188
-            - name: COMFYUI_DEFAULT_NEGATIVE_PROMPT
             - name: DATABASE_BACKUPS_ENABLED
               value: "true"
             - name: DATABASE_BACKUP_DIRECTORY
@@ -69,8 +66,6 @@ spec:
               value: "60000"
             - name: TRUST_PROXY
               value: "false"
-            - name: UNLOAD_MODEL_BEFORE_IMAGE
-              value: "true"
           image: ghcr.io/run1-cs/amadeus-server:main
           imagePullPolicy: Always
           livenessProbe:

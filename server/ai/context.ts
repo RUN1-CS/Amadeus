@@ -4,7 +4,7 @@
 // Token budgeting: trims chat history so prompts fit the model's context window.
 import type { Message } from "ollama";
 
-import { reservedOutputTokens, tokensPerImage } from "../config.js";
+import { reservedOutputTokens, tokensPerInputImage } from "../config.js";
 import type { SavedMessage } from "../types.js";
 
 // Roughly estimate token usage so prompts fit inside the model window.
@@ -26,7 +26,7 @@ export function fitMessages(
   let tokenCount =
     estimateTokens(systemPrompt) +
     estimateTokens(prompt) +
-    images.length * tokensPerImage;
+    images.length * tokensPerInputImage;
 
   const kept: Message[] = [];
   for (let index = history.length - 1; index >= 0; index -= 1) {

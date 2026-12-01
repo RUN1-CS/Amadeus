@@ -126,8 +126,6 @@ export type UploadedFile = {
   data?: string;
 };
 
-export type AiModelType = "ollama" | "comfyui";
-
 export type ChunkHandler = (chunk: {
   content?: string;
   thinking?: string;
