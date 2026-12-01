@@ -180,6 +180,14 @@ timestamp, event name, and an allowlist of operational metadata; request bodies,
 chat content, credentials, tokens, and browser tool arguments/results are not
 stored.
 
+The REST API is limited to 120 requests per client IP per 60 seconds by
+default. Set `RATE_LIMIT_MAX_REQUESTS` and `RATE_LIMIT_WINDOW_MS` in `.env` to
+change the limit; set `RATE_LIMIT_MAX_REQUESTS=0` to disable it. If deploying
+behind a trusted reverse proxy, set `TRUST_PROXY=true` to use its
+`X-Forwarded-For` client address; only do so when direct access to the server is
+blocked and the proxy sanitizes that header. The limiter is in-memory and
+applies independently in each server process.
+
 ## Server API
 
 See [API.md](./API.md) for the HTTP and WebSocket endpoint reference, including

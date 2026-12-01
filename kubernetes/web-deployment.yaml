@@ -2,8 +2,8 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   annotations:
-    kompose.cmd: kompose convert
-    kompose.version: 1.38.0 (HEAD)
+    kompose.cmd: kompose convert -f ./compose.yml -o ./kubernetes
+    kompose.version: 1.39.0 (HEAD)
   labels:
     io.kompose.service: web
   name: web
@@ -15,13 +15,13 @@ spec:
   template:
     metadata:
       annotations:
-        kompose.cmd: kompose convert
-        kompose.version: 1.38.0 (HEAD)
+        kompose.cmd: kompose convert -f ./compose.yml -o ./kubernetes
+        kompose.version: 1.39.0 (HEAD)
       labels:
         io.kompose.service: web
     spec:
       containers:
-        - image: ghcr.io/run1-cs/amadeus-web:main
+        - image: web
           name: web
           ports:
             - containerPort: 80
