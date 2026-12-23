@@ -31,7 +31,12 @@ export async function handleChatRequest(
       typeof body.title === "string" &&
       Array.from(body.title.trim()).length > 100
     ) {
-      sendError(response, 400, "CHAT_TITLE_TOO_LONG", "Chat name must be at most 100 characters.");
+      sendError(
+        response,
+        400,
+        "CHAT_TITLE_TOO_LONG",
+        "Chat name must be at most 100 characters.",
+      );
       return true;
     }
     const chatId = await createChat(
@@ -58,7 +63,12 @@ export async function handleChatRequest(
     const body = await readJson(request);
     const title = typeof body.title === "string" ? body.title.trim() : "";
     if (!title || Array.from(title).length > 100) {
-      sendError(response, 400, "INVALID_CHAT_TITLE", "Chat name must contain 1 to 100 characters.");
+      sendError(
+        response,
+        400,
+        "INVALID_CHAT_TITLE",
+        "Chat name must contain 1 to 100 characters.",
+      );
       return true;
     }
     const chat = await renameChat(user.id, Number(chatMatch[1]), title);

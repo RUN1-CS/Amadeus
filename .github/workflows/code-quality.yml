@@ -24,12 +24,12 @@ jobs:
       - name: Set up Node.js and install dependencies
         uses: ./.github/actions/setup-environment
         with:
-          project-directory: web
+          project-directory: .
           install-dependencies: true
       - name: Check dependency manifests
         run: node --experimental-strip-types .github/scripts/check-dependencies.ts
       - name: Lint
         working-directory: web
         run: |
-          npx oxlint .
-          npx eslint . --no-cache
+          pnpm exec oxlint .
+          pnpm exec eslint . --no-cache

@@ -10,9 +10,7 @@ export type ServerErrorPayload = {
 };
 
 export function localizeServerError(payload: ServerErrorPayload, fallback?: string) {
-  const key = payload.localizationCode
-    ? `serverErrors.${payload.localizationCode}`
-    : "";
+  const key = payload.localizationCode ? `serverErrors.${payload.localizationCode}` : "";
   if (key && i18n.global.te(key)) {
     return i18n.global.t(key, payload.localizationParams ?? {});
   }

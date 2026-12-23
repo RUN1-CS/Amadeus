@@ -26,7 +26,12 @@ export async function handleMemoryRequest(
     const body = await readJson(request);
     const content = typeof body.content === "string" ? body.content.trim() : "";
     if (!content) {
-      sendError(response, 400, "MEMORY_CONTENT_REQUIRED", "Memory content cannot be empty.");
+      sendError(
+        response,
+        400,
+        "MEMORY_CONTENT_REQUIRED",
+        "Memory content cannot be empty.",
+      );
       return true;
     }
     const memory = await createMemory({

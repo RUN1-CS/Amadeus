@@ -75,18 +75,19 @@ async function changeRole(account: UserPage["users"][number], event: Event) {
   const select = event.currentTarget;
   if (!(select instanceof HTMLSelectElement)) return;
   const selectedRole = select.value;
-  if (
-    selectedRole !== "user" &&
-    selectedRole !== "admin" &&
-    selectedRole !== "owner"
-  ) {
+  if (selectedRole !== "user" && selectedRole !== "admin" && selectedRole !== "owner") {
     select.value = accountRole(account);
     return;
   }
   const role: ManagedRole = selectedRole;
-  if (role === "owner" && !window.confirm(t("admin.users.transferConfirm", {
-    username: account.username,
-  }))) {
+  if (
+    role === "owner" &&
+    !window.confirm(
+      t("admin.users.transferConfirm", {
+        username: account.username,
+      }),
+    )
+  ) {
     select.value = accountRole(account);
     return;
   }
@@ -94,18 +95,19 @@ async function changeRole(account: UserPage["users"][number], event: Event) {
   updatingUserId.value = account.id;
   roleError.value = "";
   try {
-    await api.request<{ updated: boolean }>(`/api/admin/users/${encodeURIComponent(account.id)}/role`, {
-      method: "PATCH",
-      body: JSON.stringify({ role }),
-    });
+    await api.request<{ updated: boolean }>(
+      `/api/admin/users/${encodeURIComponent(account.id)}/role`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ role }),
+      },
+    );
     account.isAdmin = role !== "user";
     account.isOwner = role === "owner";
     const signedInUser = user.value;
 
     if (role === "owner" && signedInUser) {
-      const previousOwner = users.value.find(
-        (entry) => entry.id === String(signedInUser.id),
-      );
+      const previousOwner = users.value.find((entry) => entry.id === String(signedInUser.id));
       if (previousOwner && previousOwner.id !== account.id) {
         previousOwner.isAdmin = true;
         previousOwner.isOwner = false;
@@ -179,7 +181,11 @@ onMounted(() => void loadMore());
               <select
                 :value="accountRole(account)"
                 :aria-label="$t('admin.users.roleFor', { username: account.username })"
-                :disabled="account.isOwner || updatingUserId !== null || (accountRole(account) === 'owner' && !user?.isOwner)"
+                :disabled="
+                  account.isOwner ||
+                  updatingUserId !== null ||
+                  (accountRole(account) === 'owner' && !user?.isOwner)
+                "
                 class="max-w-full rounded-md border border-[var(--theme-border)] bg-[var(--theme-surface)] px-2 py-1 text-xs disabled:cursor-not-allowed disabled:opacity-70"
                 @change="changeRole(account, $event)"
               >
