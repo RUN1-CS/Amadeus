@@ -2,15 +2,13 @@ FROM node:26-bookworm-slim AS build
 
 WORKDIR /app
 
-COPY package*.json ./
-RUN npm ci
+COPY package.json package-lock.json ./
+COPY server/package.json ./server/package.json
+COPY web/package.json ./web/package.json
+RUN npm ci --workspace amadeus-server
 
-COPY *.ts tsconfig.json ./
-COPY db ./db
-COPY http ./http
-COPY ai ./ai
-COPY classes ./classes
-RUN npm run build
+COPY server ./server
+RUN npm run build --workspace amadeus-server
 
 FROM node:26-bookworm-slim
 
@@ -28,14 +26,16 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends postgresql-client-17 \
     && rm -rf /var/lib/apt/lists/*
 
-COPY package*.json ./
-RUN npm ci --omit=dev && npm cache clean --force
+COPY package.json package-lock.json ./
+COPY server/package.json ./server/package.json
+COPY web/package.json ./web/package.json
+RUN npm ci --omit=dev --workspace amadeus-server && npm cache clean --force
 
-COPY --from=build /app/dist ./dist
-COPY --from=build /app/db/migrations ./dist/db/migrations
-COPY --from=build /app/ai/tools/tools-config/tools.example.yml ./ai/tools/tools-config/tools.example.yml
-RUN touch ./ai/tools/tools-config/tools.yml
+COPY --from=build /app/server/dist ./server/dist
+COPY --from=build /app/server/db/migrations ./server/dist/db/migrations
+COPY --from=build /app/server/ai/tools/tools-config/tools.example.yml ./server/ai/tools/tools-config/tools.example.yml
+RUN touch ./server/ai/tools/tools-config/tools.yml
 
 EXPOSE 8080
 
-CMD ["npm", "start"]
+CMD ["npm", "start", "--workspace", "amadeus-server"]

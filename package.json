@@ -1,0 +1,20 @@
+{
+  "name": "amadeus",
+  "version": "0.0.0",
+  "private": true,
+  "workspaces": [
+    "server",
+    "web"
+  ],
+  "scripts": {
+    "build": "npm run build --workspace amadeus-server && npm run build --workspace amadeus-web",
+    "dev": "npm run dev --workspace amadeus-server",
+    "dev:server": "npm run dev --workspace amadeus-server",
+    "dev:web": "npm run dev --workspace amadeus-web",
+    "test": "npm run test --workspace amadeus-server && npm run test --workspace amadeus-web",
+    "type-check": "npm run type-check --workspace amadeus-server && npm run type-check --workspace amadeus-web"
+  },
+  "engines": {
+    "node": "^22.18.0 || >=24.12.0"
+  }
+}
