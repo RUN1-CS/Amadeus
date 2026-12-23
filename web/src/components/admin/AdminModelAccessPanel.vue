@@ -114,14 +114,14 @@ onMounted(() => void loadModels());
       >
         <header class="border-b border-[var(--theme-border)] px-4 py-3">
           <h3 class="font-semibold">{{ $t(group.title) }}</h3>
-              <p v-if="catalog.errors[group.key]" class="mt-1 text-xs text-[#853c2a]">
-                {{
-                  localizeServerError({
-                    error: catalog.errors[group.key],
-                    localizationCode: catalog.errorLocalizationCodes?.[group.key],
-                    localizationParams: catalog.errorLocalizationParams?.[group.key],
-                  })
-                }}
+          <p v-if="catalog.errors[group.key]" class="mt-1 text-xs text-[#853c2a]">
+            {{
+              localizeServerError({
+                error: catalog.errors[group.key],
+                localizationCode: catalog.errorLocalizationCodes?.[group.key],
+                localizationParams: catalog.errorLocalizationParams?.[group.key],
+              })
+            }}
           </p>
         </header>
         <ul

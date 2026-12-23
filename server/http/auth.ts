@@ -113,7 +113,12 @@ export async function handleAuthRequest(
     );
     if (!user) {
       recordAttempt(key, loginWindowMs);
-      sendError(response, 401, "INVALID_CREDENTIALS", "Invalid username or password.");
+      sendError(
+        response,
+        401,
+        "INVALID_CREDENTIALS",
+        "Invalid username or password.",
+      );
       return true;
     }
     attempts.delete(key);
@@ -163,7 +168,12 @@ export async function handleAuthRequest(
       customBehavior,
     );
     if (!updatedUser) {
-      sendError(response, 401, "INVALID_CURRENT_PASSWORD", "Current password is incorrect.");
+      sendError(
+        response,
+        401,
+        "INVALID_CURRENT_PASSWORD",
+        "Current password is incorrect.",
+      );
       return true;
     }
     invalidateUserCache(user.id);
@@ -178,16 +188,31 @@ export async function handleAuthRequest(
     const currentPassword =
       typeof body.currentPassword === "string" ? body.currentPassword : "";
     if (!currentPassword) {
-      sendError(response, 400, "CURRENT_PASSWORD_REQUIRED", "Enter your current password.");
+      sendError(
+        response,
+        400,
+        "CURRENT_PASSWORD_REQUIRED",
+        "Enter your current password.",
+      );
       return true;
     }
     const result = await deleteAccount(user.id, currentPassword);
     if (result === "invalid_password") {
-      sendError(response, 401, "INVALID_CURRENT_PASSWORD", "Current password is incorrect.");
+      sendError(
+        response,
+        401,
+        "INVALID_CURRENT_PASSWORD",
+        "Current password is incorrect.",
+      );
       return true;
     }
     if (result === "owner_protected") {
-      sendError(response, 409, "OWNER_CANNOT_BE_DELETED", "The owner account cannot be deleted.");
+      sendError(
+        response,
+        409,
+        "OWNER_CANNOT_BE_DELETED",
+        "The owner account cannot be deleted.",
+      );
       return true;
     }
     invalidateUserCache(user.id);

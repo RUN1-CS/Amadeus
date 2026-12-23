@@ -74,7 +74,13 @@ export function readMultipartFiles(request: IncomingMessage) {
         limits: { fileSize: maxUploadBytes, files: maxUploadFiles },
       });
     } catch {
-      reject(new HttpError(400, "INVALID_MULTIPART_UPLOAD", "Invalid multipart upload."));
+      reject(
+        new HttpError(
+          400,
+          "INVALID_MULTIPART_UPLOAD",
+          "Invalid multipart upload.",
+        ),
+      );
       return;
     }
 

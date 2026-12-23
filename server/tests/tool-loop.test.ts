@@ -265,9 +265,8 @@ describe("configured MCP tool loop", () => {
     vi.resetModules();
     mocks.connect.mockClear();
     mocks.listTools.mockResolvedValue({ tools: [] });
-    const { getConfiguredTools: getHttpConfiguredTools } = await import(
-      "../ai/tools/tool-loop.js"
-    );
+    const { getConfiguredTools: getHttpConfiguredTools } =
+      await import("../ai/tools/tool-loop.js");
 
     await getHttpConfiguredTools();
 

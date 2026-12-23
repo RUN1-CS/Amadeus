@@ -23,7 +23,8 @@ function getMasterKey() {
   const key = Buffer.from(dataEncryptionKey, "base64");
   if (
     key.length !== 32 ||
-    key.toString("base64").replace(/=+$/, "") !== dataEncryptionKey.replace(/=+$/, "")
+    key.toString("base64").replace(/=+$/, "") !==
+      dataEncryptionKey.replace(/=+$/, "")
   ) {
     throw new Error(
       "DATA_ENCRYPTION_KEY must be a base64-encoded 32-byte key.",
@@ -288,10 +289,13 @@ export async function encryptLegacyUserData(pool: Pool) {
       session_token: string;
     }>("SELECT id, session_token FROM sessions");
     for (const session of sessions.rows) {
-      await client.query("UPDATE sessions SET session_token = $2 WHERE id = $1", [
-        session.id,
-        createHash("sha256").update(session.session_token).digest("hex"),
-      ]);
+      await client.query(
+        "UPDATE sessions SET session_token = $2 WHERE id = $1",
+        [
+          session.id,
+          createHash("sha256").update(session.session_token).digest("hex"),
+        ],
+      );
     }
 
     await client.query(

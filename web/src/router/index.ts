@@ -21,7 +21,12 @@ const router = createRouter({
     { path: "/404", component: ErrorView, props: { code: 404 }, meta: { errorPage: true } },
     { path: "/500", component: ErrorView, props: { code: 500 }, meta: { errorPage: true } },
     { path: "/503", component: ErrorView, props: { code: 503 }, meta: { errorPage: true } },
-    { path: "/:pathMatch(.*)*", component: ErrorView, props: { code: 404 }, meta: { errorPage: true } },
+    {
+      path: "/:pathMatch(.*)*",
+      component: ErrorView,
+      props: { code: 404 },
+      meta: { errorPage: true },
+    },
   ],
 });
 

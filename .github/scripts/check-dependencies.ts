@@ -33,7 +33,11 @@ for (const project of ["server", "web"]) {
     continue;
   }
 
-  for (const group of ["dependencies", "devDependencies", "optionalDependencies"]) {
+  for (const group of [
+    "dependencies",
+    "devDependencies",
+    "optionalDependencies",
+  ]) {
     for (const [name, specifier] of Object.entries(packageJson[group] ?? {})) {
       const escapedName = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       const specifierPattern = new RegExp(
