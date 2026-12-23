@@ -2,7 +2,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   annotations:
-    kompose.cmd: kompose convert -f ./compose.yml -o ./kubernetes
+    kompose.cmd: kompose -f ./compose.yml convert -o ./kubernetes/
     kompose.version: 1.39.0 (HEAD)
   labels:
     io.kompose.service: comfyui
@@ -17,7 +17,7 @@ spec:
   template:
     metadata:
       annotations:
-        kompose.cmd: kompose convert -f ./compose.yml -o ./kubernetes
+        kompose.cmd: kompose -f ./compose.yml convert -o ./kubernetes/
         kompose.version: 1.39.0 (HEAD)
       labels:
         io.kompose.service: comfyui
