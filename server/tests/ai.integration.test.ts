@@ -70,9 +70,8 @@ describe("Ollama integration failures", () => {
     async function* emptyStream() {}
     ollama.chat.mockResolvedValue(emptyStream());
 
-    await expect(
-      chatWithTools(request as never, vi.fn()),
-    ).rejects.toThrow("Ollama returned an empty response.");
+    await expect(chatWithTools(request as never, vi.fn())).rejects.toThrow(
+      "Ollama returned an empty response.",
+    );
   });
-
 });

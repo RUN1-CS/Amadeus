@@ -67,7 +67,9 @@ export async function register(username: string, password: string) {
         encryptUserValue("", key),
       ],
     );
-    const owner = await client.query("SELECT 1 FROM user_admins WHERE is_owner");
+    const owner = await client.query(
+      "SELECT 1 FROM user_admins WHERE is_owner",
+    );
     const isOwner = owner.rowCount === 0;
     if (isOwner) {
       await client.query(

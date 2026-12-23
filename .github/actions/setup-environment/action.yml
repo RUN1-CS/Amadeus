@@ -3,24 +3,25 @@ description: Set up the supported Node.js version and optionally install locked 
 
 inputs:
   project-directory:
-    description: Directory containing the npm package and lockfile.
+    description: Directory containing the pnpm workspace.
     required: true
   install-dependencies:
-    description: Run npm ci in the project directory.
+    description: Run pnpm install --frozen-lockfile.
     required: false
     default: "false"
 
 runs:
   using: composite
   steps:
+    - name: Set up pnpm
+      shell: bash
+      run: npm install --global pnpm@12.9.0
     - name: Set up Node.js
       uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version: 24.12.0
-        cache: npm
-        cache-dependency-path: ${{ inputs.project-directory }}/package-lock.json
     - name: Install locked dependencies
       if: inputs.install-dependencies == 'true'
       shell: bash
       working-directory: ${{ inputs.project-directory }}
-      run: npm ci
+      run: pnpm install --frozen-lockfile

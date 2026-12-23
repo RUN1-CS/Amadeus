@@ -1,0 +1,20 @@
+{
+  "name": "amadeus",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.10.0",
+  "workspaces": [
+    "server"
+  ],
+  "scripts": {
+    "build": "pnpm --filter amadeus-server run build",
+    "dev": "pnpm --filter amadeus-server run dev",
+    "dev:server": "pnpm --filter amadeus-server run dev",
+    "test": "pnpm --filter amadeus-server run test",
+    "type-check": "pnpm --filter amadeus-server run type-check"
+  },
+  "engines": {
+    "node": "^22.18.0 || >=24.12.0"
+  }
+}
