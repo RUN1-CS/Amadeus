@@ -64,16 +64,11 @@ spec:
               value: "120"
             - name: RATE_LIMIT_WINDOW_MS
               value: "60000"
+            - name: TOKENS_PER_INPUT_IMAGE
+              value: "600"
             - name: TRUST_PROXY
               value: "false"
-<<<<<<< HEAD
-          image: ghcr.io/run1-cs/amadeus-server:main
-          imagePullPolicy: Always
-=======
-            - name: UNLOAD_MODEL_BEFORE_IMAGE
-              value: "false"
           image: server
->>>>>>> main
           livenessProbe:
             exec:
               command:
