@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "tsc",
-    "dev": "npm run tools:install:dev && tsx watch index.ts",
+    "dev": "pnpm run tools:install:dev && tsx watch index.ts",
     "start": "node dist/ai/tools/install.js && node dist/index.js",
     "tools:install": "node dist/ai/tools/install.js",
     "tools:install:dev": "tsx ai/tools/install.ts",

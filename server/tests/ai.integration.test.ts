@@ -70,9 +70,42 @@ describe("Ollama integration failures", () => {
     async function* emptyStream() {}
     ollama.chat.mockResolvedValue(emptyStream());
 
-    await expect(
-      chatWithTools(request as never, vi.fn()),
-    ).rejects.toThrow("Ollama returned an empty response.");
+    await expect(chatWithTools(request as never, vi.fn())).rejects.toThrow(
+      "Ollama returned an empty response.",
+    );
+  });
+});
+<<<<<<< HEAD
+=======
+
+describe("ComfyUI integration failures", () => {
+  it("reports ComfyUI unavailable after retrying model discovery", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockRejectedValue(new Error("fetch failed")),
+    );
+
+    const { getComfyModels, loadComfyModels } = await import("../comfyui.js");
+    const loading = loadComfyModels();
+    await vi.runAllTimersAsync();
+    await expect(loading).resolves.toEqual([]);
+    expect(getComfyModels()).toMatchObject({
+      models: [],
+      error: "fetch failed",
+    });
   });
 
+  it("reports a rejected ComfyUI image-generation request", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(new Response("unavailable", { status: 503 })),
+    );
+    const { generateImage } = await import("../comfyui.js");
+
+    await expect(
+      generateImage("checkpoint", "a landscape", ""),
+    ).rejects.toThrow("ComfyUI rejected the workflow (HTTP 503).");
+  });
 });
+>>>>>>> main

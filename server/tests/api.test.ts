@@ -510,9 +510,7 @@ describe("HTTP API", () => {
   it.skipIf(rateLimitMaxRequests === 0)(
     "limits REST API requests and leaves preflights and health checks available",
     async () => {
-      let limited:
-        | Awaited<ReturnType<typeof api>>
-        | undefined;
+      let limited: Awaited<ReturnType<typeof api>> | undefined;
       for (let attempt = 0; attempt <= rateLimitMaxRequests; attempt += 1) {
         const result = await api("/api/auth/me", {
           headers: { Authorization: "Bearer valid-token" },
@@ -525,10 +523,12 @@ describe("HTTP API", () => {
 
       expect(limited?.response.status).toBe(429);
       expect(limited?.body.localizationCode).toBe("RATE_LIMIT_EXCEEDED");
-      expect(Number(limited?.response.headers.get("retry-after"))).toBeGreaterThan(0);
-      expect((await api("/api/health", { method: "OPTIONS" })).response.status).toBe(
-        204,
-      );
+      expect(
+        Number(limited?.response.headers.get("retry-after")),
+      ).toBeGreaterThan(0);
+      expect(
+        (await api("/api/health", { method: "OPTIONS" })).response.status,
+      ).toBe(204);
       expect((await api("/health")).response.status).toBe(200);
     },
   );

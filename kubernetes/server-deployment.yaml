@@ -2,7 +2,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   annotations:
-    kompose.cmd: kompose convert -f ./compose.yml -o ./kubernetes
+    kompose.cmd: kompose -f ./compose.yml convert -o ./kubernetes/
     kompose.version: 1.39.0 (HEAD)
   labels:
     io.kompose.service: server
@@ -17,7 +17,7 @@ spec:
   template:
     metadata:
       annotations:
-        kompose.cmd: kompose convert -f ./compose.yml -o ./kubernetes
+        kompose.cmd: kompose -f ./compose.yml convert -o ./kubernetes/
         kompose.version: 1.39.0 (HEAD)
       labels:
         io.kompose.service: server
@@ -49,7 +49,7 @@ spec:
             - name: DATABASE_URL
               value: postgres://amadeus:change-this-password@postgres:5432/amadeus
             - name: DATA_ENCRYPTION_KEY
-              value: ***REMOVED***=
+              value: <change-this-key>
             - name: OLLAMA_BASE_URL
               value: http://host.docker.internal:11434
             - name: OLLAMA_EMBEDDING_MODEL
@@ -66,8 +66,14 @@ spec:
               value: "60000"
             - name: TRUST_PROXY
               value: "false"
+<<<<<<< HEAD
           image: ghcr.io/run1-cs/amadeus-server:main
           imagePullPolicy: Always
+=======
+            - name: UNLOAD_MODEL_BEFORE_IMAGE
+              value: "false"
+          image: server
+>>>>>>> main
           livenessProbe:
             exec:
               command:
@@ -84,7 +90,7 @@ spec:
             - containerPort: 8080
               protocol: TCP
           volumeMounts:
-            - mountPath: /app/ai/tools
+            - mountPath: /app/ai/tools/tools-config
               name: server-cm0
               readOnly: true
             - mountPath: /backups
@@ -93,15 +99,6 @@ spec:
       volumes:
         - configMap:
             name: server-cm0
-            items:
-              - key: tools.yml
-                path: tools.yml
-              - key: tools.example.yml
-                path: tools.example.yml
-              - key: tools.yml
-                path: tools-config/tools.yml
-              - key: tools.example.yml
-                path: tools-config/tools.example.yml
           name: server-cm0
         - name: database-backups
           persistentVolumeClaim:
