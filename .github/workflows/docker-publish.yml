@@ -34,15 +34,8 @@ jobs:
       matrix:
         include:
           - name: server
-<<<<<<< HEAD
-            context: ./server
-=======
             context: .
             dockerfile: ./server/Dockerfile
-          - name: web
-            context: .
-            dockerfile: ./web/Dockerfile
->>>>>>> main
 
     steps:
       - name: Check out source

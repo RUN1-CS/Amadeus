@@ -5,7 +5,6 @@ RUN npm install --global pnpm@12.9.0
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY server/package.json ./server/package.json
-COPY web/package.json ./web/package.json
 RUN pnpm install --frozen-lockfile --filter amadeus-server...
 
 COPY server ./server
@@ -30,7 +29,6 @@ RUN apt-get update \
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY server/package.json ./server/package.json
-COPY web/package.json ./web/package.json
 RUN pnpm install --frozen-lockfile --prod --filter amadeus-server
 
 COPY --from=build /app/server/dist ./server/dist

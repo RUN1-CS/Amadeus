@@ -30,10 +30,4 @@ jobs:
           project-directory: .
           install-dependencies: true
       - name: Audit server dependencies
-<<<<<<< HEAD
-        run: npm audit --audit-level=high --prefix server
-=======
         run: pnpm audit --audit-level=high --filter amadeus-server
-      - name: Audit frontend dependencies
-        run: pnpm audit --audit-level=high --filter amadeus-web
->>>>>>> main

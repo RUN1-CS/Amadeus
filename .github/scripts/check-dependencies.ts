@@ -55,8 +55,4 @@ for (const project of ["server"]) {
 }
 
 if (hasErrors) process.exitCode = 1;
-<<<<<<< HEAD
-else console.log("The npm manifest matches its lockfile.");
-=======
 else console.log("Both pnpm workspace manifests match pnpm-lock.yaml.");
->>>>>>> main

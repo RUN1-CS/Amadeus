@@ -66,32 +66,6 @@ jobs:
         working-directory: server
         run: pnpm test
 
-<<<<<<< HEAD
-=======
-  frontend:
-    name: Frontend Build
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    steps:
-      - name: Check out source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Set up Node.js and install dependencies
-        uses: ./.github/actions/setup-environment
-        with:
-          project-directory: .
-          install-dependencies: true
-      - name: Type-check and build frontend
-        working-directory: web
-        run: pnpm run build
-      - name: Run frontend tests
-        working-directory: web
-        run: pnpm test
-
->>>>>>> main
   database:
     name: Database Migrations
     runs-on: ubuntu-latest

@@ -2,10 +2,7 @@
   "name": "Security",
   "paths": [
     "server/**/*.ts",
-    "web/src/**/*.ts",
-    "web/src/**/*.vue",
     "server/package.json",
-    "web/package.json",
     "pnpm-lock.yaml",
     ".github/**",
     "compose.yml",
