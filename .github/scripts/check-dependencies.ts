@@ -8,57 +8,47 @@ import { fileURLToPath } from "node:url";
 const repositoryRoot = resolve(
   fileURLToPath(new URL("../..", import.meta.url)),
 );
-const dependencyGroups = [
-  "dependencies",
-  "devDependencies",
-  "optionalDependencies",
-];
 let hasErrors = false;
 
-function sortedJson(value) {
-  return JSON.stringify(
-    Object.fromEntries(
-      Object.entries(value ?? {}).sort(([left], [right]) =>
-        left.localeCompare(right),
-      ),
-    ),
-  );
-}
+const lockfile = await readFile(
+  resolve(repositoryRoot, "pnpm-lock.yaml"),
+  "utf8",
+);
 
 for (const project of ["server", "web"]) {
   const projectDirectory = resolve(repositoryRoot, project);
   const packageJson = JSON.parse(
     await readFile(resolve(projectDirectory, "package.json"), "utf8"),
   );
-  const lockfile = JSON.parse(
-    await readFile(resolve(projectDirectory, "package-lock.json"), "utf8"),
-  );
-  const lockRoot = lockfile.packages?.[""];
 
-  if (!lockRoot) {
-    console.error(`${project}: package-lock.json has no root package entry.`);
+  const importerPattern = new RegExp(
+    `^  ${project}:\\s*$([\\s\\S]*?)(?=^  [^ ][^:]*:\\s*$|^packages:|^snapshots:|\\Z)`,
+    "m",
+  );
+  const importer = lockfile.match(importerPattern)?.[1];
+
+  if (!importer) {
+    console.error(`${project}: pnpm-lock.yaml has no ${project} importer.`);
     hasErrors = true;
     continue;
   }
 
-  for (const field of ["name", "version"]) {
-    if (packageJson[field] !== lockRoot[field]) {
-      console.error(
-        `${project}: ${field} differs between package.json and package-lock.json.`,
+  for (const group of ["dependencies", "devDependencies", "optionalDependencies"]) {
+    for (const [name, specifier] of Object.entries(packageJson[group] ?? {})) {
+      const escapedName = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const specifierPattern = new RegExp(
+        `^      ['"]?${escapedName}['"]?:\\s*$\\n        specifier: ${specifier.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*$`,
+        "m",
       );
-      hasErrors = true;
-    }
-  }
-
-  for (const group of dependencyGroups) {
-    if (sortedJson(packageJson[group]) !== sortedJson(lockRoot[group])) {
-      console.error(
-        `${project}: ${group} differs between package.json and package-lock.json.`,
-      );
-      hasErrors = true;
+      if (!specifierPattern.test(importer)) {
+        console.error(
+          `${project}: ${group}.${name} differs between package.json and pnpm-lock.yaml.`,
+        );
+        hasErrors = true;
+      }
     }
   }
 }
 
 if (hasErrors) process.exitCode = 1;
-else console.log("Both npm manifests match their lockfiles.");
+else console.log("Both pnpm workspace manifests match pnpm-lock.yaml.");

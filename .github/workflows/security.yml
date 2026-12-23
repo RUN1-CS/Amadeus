@@ -14,7 +14,7 @@ defaults:
 
 jobs:
   audit:
-    name: Audit npm dependencies
+    name: Audit pnpm dependencies
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -27,8 +27,9 @@ jobs:
       - name: Set up Node.js
         uses: ./.github/actions/setup-environment
         with:
-          project-directory: server
+          project-directory: .
+          install-dependencies: true
       - name: Audit server dependencies
-        run: npm audit --audit-level=high --prefix server
+        run: pnpm audit --audit-level=high --filter amadeus-server
       - name: Audit frontend dependencies
-        run: npm audit --audit-level=high --prefix web
+        run: pnpm audit --audit-level=high --filter amadeus-web

@@ -57,14 +57,14 @@ jobs:
       - name: Set up Node.js and install dependencies
         uses: ./.github/actions/setup-environment
         with:
-          project-directory: server
+          project-directory: .
           install-dependencies: true
       - name: Compile server
         working-directory: server
-        run: npm run build
+        run: pnpm run build
       - name: Run server tests
         working-directory: server
-        run: npm test
+        run: pnpm test
 
   frontend:
     name: Frontend Build
@@ -80,14 +80,14 @@ jobs:
       - name: Set up Node.js and install dependencies
         uses: ./.github/actions/setup-environment
         with:
-          project-directory: web
+          project-directory: .
           install-dependencies: true
       - name: Type-check and build frontend
         working-directory: web
-        run: npm run build
+        run: pnpm run build
       - name: Run frontend tests
         working-directory: web
-        run: npm test
+        run: pnpm test
 
   database:
     name: Database Migrations
@@ -119,11 +119,11 @@ jobs:
       - name: Set up Node.js and install dependencies
         uses: ./.github/actions/setup-environment
         with:
-          project-directory: server
+          project-directory: .
           install-dependencies: true
       - name: Compile migration runner
         working-directory: server
-        run: npm run build
+        run: pnpm run build
       - name: Include SQL migrations in build output
         working-directory: server
         run: |
